@@ -12,13 +12,58 @@ Nama yang dulu bentrok (`onOpen`, `MASTER_SHEET_NAME`, `BULAN_ORDER`,
 
 Spreadsheet: `1BMrkteaPD-iSNLJ95872MJLJuimr4EjvZcjAd1OASuY`
 
-**Dashboard di sini membaca DUA wilayah sekaligus:** tab `Master Data`
-spreadsheet ini (Bekasi / Kaliabang Tengah) **dan** tab `Master Data`
-spreadsheet Tangerang (`1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk`).
-Daftar sumbernya ada di `DD_EXTRA_SOURCES` pada baris awal `DashboardData.gs` —
-untuk menambah wilayah lain, cukup tambahkan satu baris di sana. Script
-pembangun Master Data Tangerang ada di folder `pjb-apps-script-tangerang/`
+**Dashboard di sini membaca TIGA sumber sekaligus**, semuanya tab
+`Master Data`, dan daftarnya ada di `DD_EXTRA_SOURCES` pada baris awal
+`DashboardData.gs`:
+
+| Urutan | Sumber | Isinya |
+|---|---|---|
+| 1 | spreadsheet ini (`1BMrkteaPD…`) | Bekasi / Kaliabang Tengah |
+| 2 | `1YoJZB3M…` — database web app kader | Cipondoh: riwayat Agustus hasil impor **dan** seluruh isian kader bulan berjalan |
+| 3 | `1nJVy-m1…` — arsip Tangerang | Cipondoh: riwayat lama, termasuk bulan yang tidak pernah masuk web app |
+
+### Kenapa isian kader bisa masuk sendiri
+
+Database web app (`1YoJZB3M…`) membangun ulang tab `Master Data`-nya **tiap 15
+menit** lewat pemicu terjadwalnya sendiri, dan dashboard ini menyimpan hasil
+bacaannya di cache **15 menit**. Jadi isian kader muncul di dashboard paling
+lama sekitar setengah jam setelah disimpan — tanpa ada yang perlu menekan apa
+pun. Mau langsung? Tekan **Muat ulang** di dashboard (melewati cache), dan kalau
+perlu jalankan **Bangun Master Data** di spreadsheet web app.
+
+### Baris kembar antar sumber
+
+Riwayat Agustus Cipondoh ada di **dua** tempat sekaligus: di arsip Tangerang,
+dan — karena diimpor saat web app disiapkan — di database web app. Kalau
+keduanya dihitung, seluruh angka Agustus (termasuk ABJ) jadi dua kali lipat.
+
+Karena itu satu rumah pada satu bulan hanya dihitung **sekali**, dan yang menang
+adalah sumber yang dibaca **lebih dulu** — makanya urutan di tabel atas berarti.
+Database web app ditaruh di atas arsip karena di situlah data hidup: koreksi
+admin dan penggantian nama kader tercermin di sana.
+
+Kuncinya **bukan** nomor urut (di arsip nomornya dari formulir kertas, di web
+app berupa ID rumah seperti `R0001` — tidak akan pernah cocok), melainkan
+identitas rumahnya: kelurahan + RW + bulan + tahun + nama pemilik + alamat,
+dibandingkan tanpa mempedulikan huruf besar/kecil, spasi ganda, atau `RW 1`
+versus `RW 01`.
+
+Jumlah baris yang dibuang **ditampilkan**, bukan disembunyikan: arahkan kursor
+ke baris keterangan di bawah judul dashboard. Kalau angkanya jauh dari dugaan,
+itu petunjuk ada yang perlu diperiksa.
+
+Script pembangun Master Data Tangerang ada di folder `pjb-apps-script-tangerang/`
 dan dipasang di spreadsheet Tangerang, bukan di sini.
+
+### Pengujian
+
+```
+node uji/uji-sumber.js
+```
+
+14 uji penggabungan sumber: isian kader bulan berjalan benar-benar sampai ke
+dashboard, Agustus tidak berlipat, bulan/RW/kelurahan/alamat yang berbeda tidak
+salah dianggap kembar, dan satu sumber yang mati tidak mematikan dashboard.
 
 ## Isi project — harus persis 4 file + manifest
 

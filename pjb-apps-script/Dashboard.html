@@ -1069,7 +1069,15 @@ function renderQualityNotice(){
   (DATA.sources || []).forEach(function(s){
     if (!s.ok) bits.push('⚠ Sumber "' + s.label + '" tidak terbaca: ' + s.error);
     else if (s.warn) bits.push('⚠ Sumber "' + s.label + '": ' + s.warn);
+    else bits.push('Sumber "' + s.label + '": ' + s.rows + ' baris' +
+                   (s.kembar ? ', ' + s.kembar + ' baris kembar dibuang' : ''));
   });
+  // Baris yang sama bisa muncul di dua spreadsheet (riwayat Agustus Cipondoh
+  // ada di arsip Tangerang dan ikut terbawa ke database web app). Jumlah yang
+  // dibuang ditampilkan supaya angkanya bisa ditelusuri, bukan berubah diam-diam.
+  if (DATA.kembarDibuang) {
+    bits.push(DATA.kembarDibuang + ' baris kembar antar sumber dihitung sekali saja');
+  }
   if (q.catatan) bits.push(q.catatan + ' baris punya catatan kualitas data (lihat kolom Catatan di Master Data)');
   if (q.tanggalKosong) bits.push(q.tanggalKosong + ' baris tanpa tanggal valid');
   host.title = bits.join(' · ') || 'Tidak ada catatan kualitas data.';

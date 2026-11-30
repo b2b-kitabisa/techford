@@ -9,7 +9,7 @@
  */
 
 var DD_MASTER_SHEET_NAME = 'Master Data';
-var DD_CACHE_KEY = 'pjb_dashboard_payload_v3';
+var DD_CACHE_KEY = 'pjb_dashboard_payload_v4';
 var DD_CACHE_TTL_SECONDS = 900; // 15 menit
 
 /**
@@ -25,7 +25,18 @@ var DD_CACHE_TTL_SECONDS = 900; // 15 menit
  * yang berhasil dan menampilkan peringatan — bukan gagal seluruhnya.
  */
 var DD_EXTRA_SOURCES = [
-  { id: '1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk', label: 'Tangerang' }
+  // URUTANNYA BERARTI. Baris yang sama (kelurahan + RW + bulan + pemilik +
+  // alamat) hanya dihitung SEKALI, dan yang menang adalah sumber yang dibaca
+  // lebih dulu. Database web app ditaruh paling atas karena di situlah data
+  // hidup: koreksi admin, penggantian nama kader, dan isian kader bulan
+  // berjalan semuanya tercermin di sana.
+  { id: '1YoJZB3M94k7Vkd5LSxG47LfJ9hPs8K4NPT8MMdRbMEg', label: 'Cipondoh (web app kader)' },
+
+  // Arsip Agustus Tangerang. Sebagian besar isinya sudah ikut terbawa ke
+  // database web app lewat menu impor, jadi kebanyakan barisnya akan terbuang
+  // sebagai kembaran — yang tersisa justru yang berharga: bulan yang tidak
+  // pernah masuk web app (mis. Juni).
+  { id: '1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk', label: 'Tangerang (arsip)' }
 ];
 
 var DD_BULAN_ORDER = [
@@ -90,6 +101,8 @@ function ddBuildPayload_() {
     wilayahList: [], rwList: [], kaderList: [], rtList: [], contList: [],
     wilayahIdx: {}, rwIdx: {}, kaderIdx: {}, rtIdx: {}, contIdx: {},
     quality: { catatan: 0, fotoAda: 0, fotoTidakAda: 0, tanggalKosong: 0, perilakuAda: 0 },
+    kunci: {},          // penangkal baris kembar antar sumber
+    kembar: 0,
     sources: []
   };
 
@@ -127,6 +140,7 @@ function ddBuildPayload_() {
     bulanOrder: DD_BULAN_ORDER,
     quality: ctx.quality,
     sources: ctx.sources,
+    kembarDibuang: ctx.kembar,
     totalRows: ctx.rows.length,
     generatedAt: ddNowLabel_()
   };
@@ -163,6 +177,7 @@ function ddAddSource_(ctx, ss, label, isBound) {
   }
 
   var before = ctx.rows.length;
+  var kembarDiSumberIni = 0;
 
   for (var r = 1; r < values.length; r++) {
     var row = values[r];
@@ -172,6 +187,14 @@ function ddAddSource_(ctx, ss, label, isBound) {
 
     var bulanRaw = ddText_(row[idx.bulan]).toUpperCase();
     var bulanNum = DD_BULAN_ORDER.indexOf(bulanRaw) + 1; // 0 = tidak dikenal
+
+    // Satu rumah pada satu bulan hanya boleh dihitung sekali walau muncul di
+    // dua spreadsheet. Riwayat Agustus Cipondoh memang ada di dua tempat:
+    // di arsip Tangerang dan — karena diimpor — di database web app. Tanpa
+    // penjagaan ini, ABJ dan seluruh hitungan Agustus menjadi dua kali lipat.
+    var kunci = ddKunciBaris_(row, idx, bulanRaw);
+    if (ctx.kunci[kunci]) { kembarDiSumberIni++; ctx.kembar++; continue; }
+    ctx.kunci[kunci] = true;
 
     var tglIso = ddText_(row[idx.tanggal]);
     if (!tglIso) ctx.quality.tanggalKosong++;
@@ -225,8 +248,34 @@ function ddAddSource_(ctx, ss, label, isBound) {
   }
 
   ctx.sources.push({
-    label: label, rows: ctx.rows.length - before, ok: true, error: '', warn: warn
+    label: label, rows: ctx.rows.length - before, ok: true, error: '', warn: warn,
+    kembar: kembarDiSumberIni
   });
+}
+
+/**
+ * Kunci baris untuk menangkal kembaran antar spreadsheet.
+ *
+ * Nomor urut TIDAK dipakai: di arsip nomornya berasal dari formulir kertas,
+ * sedangkan di web app berupa ID rumah (R0001). Keduanya tidak akan pernah
+ * cocok, jadi memakainya justru membuat penangkal ini tidak pernah bekerja.
+ * Yang dipakai adalah identitas rumahnya sendiri — kelurahan, RW, pemilik,
+ * alamat — pada bulan dan tahun yang sama.
+ */
+function ddKunciBaris_(row, idx, bulanRaw) {
+  function rapi(v) {
+    return String(v === undefined || v === null ? '' : v)
+      .toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  var kelurahan = idx.kelurahan === -1 ? '' : rapi(row[idx.kelurahan]);
+  return [
+    kelurahan,
+    ddNormalizeRw_(ddText_(row[idx.rw])).toLowerCase(),
+    bulanRaw,
+    ddInt_(row[idx.tahun]),
+    rapi(row[idx.nama]),
+    rapi(row[idx.alamat])
+  ].join('|');
 }
 
 /**
