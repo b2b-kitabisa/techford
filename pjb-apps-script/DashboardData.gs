@@ -32,11 +32,12 @@ var DD_EXTRA_SOURCES = [
   // berjalan semuanya tercermin di sana.
   { id: '1YoJZB3M94k7Vkd5LSxG47LfJ9hPs8K4NPT8MMdRbMEg', label: 'Cipondoh (web app kader)' },
 
-  // Arsip Agustus Tangerang. Sebagian besar isinya sudah ikut terbawa ke
-  // database web app lewat menu impor, jadi kebanyakan barisnya akan terbuang
-  // sebagai kembaran — yang tersisa justru yang berharga: bulan yang tidak
-  // pernah masuk web app (mis. Juni).
-  { id: '1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk', label: 'Tangerang (arsip)' }
+  // Arsip resmi Agustus Tangerang — spreadsheet yang sama yang dibaca menu
+  // impor web app. Karena itu hampir seluruh barisnya akan terbuang sebagai
+  // kembaran; itu memang yang diharapkan. Dia tetap didaftarkan sebagai jaring
+  // pengaman: kalau database web app suatu saat kosong atau gagal dibangun,
+  // riwayat Agustus tidak ikut hilang dari dashboard.
+  { id: '1vmWrnQe1Pfin0cfukN-JnJBqcCP7F_s_g3DLUWRYrUA', label: 'Tangerang (arsip Agustus)' }
 ];
 
 var DD_BULAN_ORDER = [

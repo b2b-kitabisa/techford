@@ -90,13 +90,13 @@ console.log('--- sumber dashboard ---');
 
   const S = muat(bekasi, {
     '1YoJZB3M94k7Vkd5LSxG47LfJ9hPs8K4NPT8MMdRbMEg': webapp,
-    '1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk': arsip,
+    '1vmWrnQe1Pfin0cfukN-JnJBqcCP7F_s_g3DLUWRYrUA': arsip,
   });
   const p = S.getDashboardPayload(true);
 
   eq('semua sumber terbaca', p.sources.map((s) => s.ok), [true, true, true]);
   eq('database web app dibaca lebih dulu daripada arsip',
-     p.sources.map((s) => s.label), ['Spreadsheet ini', 'Cipondoh (web app kader)', 'Tangerang (arsip)']);
+     p.sources.map((s) => s.label), ['Spreadsheet ini', 'Cipondoh (web app kader)', 'Tangerang (arsip Agustus)']);
 
   // 1 Bekasi + 4 web app + 1 Juni arsip = 6. Dua Agustus di arsip terbuang.
   eq('baris kembar antar sumber dibuang', p.totalRows, 6);
@@ -131,7 +131,7 @@ console.log('\n--- yang TIDAK boleh dianggap kembar ---');
 
   const S = muat([], {
     '1YoJZB3M94k7Vkd5LSxG47LfJ9hPs8K4NPT8MMdRbMEg': webapp,
-    '1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk': lain,
+    '1vmWrnQe1Pfin0cfukN-JnJBqcCP7F_s_g3DLUWRYrUA': lain,
   });
   const p = S.getDashboardPayload(true);
   eq('bulan beda, RW beda, alamat beda, kelurahan beda: semuanya tetap dihitung',
@@ -145,7 +145,7 @@ console.log('\n--- ejaan yang sedikit berbeda tetap dikenali kembar ---');
   const b = [baris('cipondoh', 'RW 1', 'K', 'AGUSTUS', '  HASBIALLAH ', 'Jl  Mawar   1', '9', 0)];
   const S = muat([], {
     '1YoJZB3M94k7Vkd5LSxG47LfJ9hPs8K4NPT8MMdRbMEg': a,
-    '1nJVy-m1L1Iw5DrtAIVDK_k3yWGg5SE8mtIpr86pqFmk': b,
+    '1vmWrnQe1Pfin0cfukN-JnJBqcCP7F_s_g3DLUWRYrUA': b,
   });
   const p = S.getDashboardPayload(true);
   eq('beda huruf besar/kecil, spasi ganda, dan "RW 1" vs "RW 01" tetap satu baris',

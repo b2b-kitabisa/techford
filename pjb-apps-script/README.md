@@ -20,7 +20,7 @@ Spreadsheet: `1BMrkteaPD-iSNLJ95872MJLJuimr4EjvZcjAd1OASuY`
 |---|---|---|
 | 1 | spreadsheet ini (`1BMrkteaPD…`) | Bekasi / Kaliabang Tengah |
 | 2 | `1YoJZB3M…` — database web app kader | Cipondoh: riwayat Agustus hasil impor **dan** seluruh isian kader bulan berjalan |
-| 3 | `1nJVy-m1…` — arsip Tangerang | Cipondoh: riwayat lama, termasuk bulan yang tidak pernah masuk web app |
+| 3 | `1vmWrnQe…` — arsip resmi Tangerang | Cipondoh: riwayat Agustus 2026 (1.250 baris), sumber yang sama yang dibaca menu impor web app |
 
 ### Kenapa isian kader bisa masuk sendiri
 
@@ -37,6 +37,12 @@ Riwayat Agustus Cipondoh ada di **dua** tempat sekaligus: di arsip Tangerang,
 dan — karena diimpor saat web app disiapkan — di database web app. Kalau
 keduanya dihitung, seluruh angka Agustus (termasuk ABJ) jadi dua kali lipat.
 
+Karena arsipnya persis sumber yang diimpor, **hampir seluruh** barisnya memang
+akan terbuang sebagai kembaran (sekitar 1.250 baris). Angka besar di keterangan
+dashboard itu **normal**, bukan tanda ada yang salah. Arsipnya tetap
+didaftarkan sebagai jaring pengaman: kalau database web app suatu saat kosong
+atau gagal dibangun, riwayat Agustus tidak ikut hilang dari dashboard.
+
 Karena itu satu rumah pada satu bulan hanya dihitung **sekali**, dan yang menang
 adalah sumber yang dibaca **lebih dulu** — makanya urutan di tabel atas berarti.
 Database web app ditaruh di atas arsip karena di situlah data hidup: koreksi
@@ -51,6 +57,11 @@ versus `RW 01`.
 Jumlah baris yang dibuang **ditampilkan**, bukan disembunyikan: arahkan kursor
 ke baris keterangan di bawah judul dashboard. Kalau angkanya jauh dari dugaan,
 itu petunjuk ada yang perlu diperiksa.
+
+> **Catatan:** ada spreadsheet Tangerang lain, `1nJVy-m1…`, berjudul
+> "Copy of (1) TANGERANG — RECAP…". Itu **salinan**, bukan yang resmi, dan isinya
+> berbeda: ada blok `JUNI` yang tidak ada di spreadsheet resmi. Jangan
+> didaftarkan sebagai sumber.
 
 Script pembangun Master Data Tangerang ada di folder `pjb-apps-script-tangerang/`
 dan dipasang di spreadsheet Tangerang, bukan di sini.
