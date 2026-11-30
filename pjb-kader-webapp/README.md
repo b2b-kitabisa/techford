@@ -403,14 +403,64 @@ dibaca balik oleh script.
 
 ## Pengujian
 
-Semuanya dijalankan di luar Google, memakai stub Apps Script:
+Ada di folder `uji/`, dijalankan di luar Google dengan tiruan layanan Apps
+Script yang memuat berkas `.gs` yang sebenarnya:
 
-- **165 uji logika server** — aturan periode, impor Agustus, PIN dan tombol Lupa,
-  validasi simpan, idempotensi, penolakan foto ganda, batas domain admin, dan
-  susunan `Master Data`.
-- **93 uji ujung-ke-ujung di Chromium** — `Kader.html` dan `Admin.html` dijalankan
-  di browser sungguhan sementara `google.script.run` diarahkan ke fungsi `.gs`
-  asli, termasuk unggah dua berkas JPEG nyata untuk menguji penolakan foto kembar.
+```
+node uji/uji-ubah-nama.js
+```
+
+- `uji/sandbox.js` — tiruan `SpreadsheetApp`, `PropertiesService`,
+  `CacheService`, `LockService`, `Utilities`, `Session`, dan `DriveApp`.
+  Tiruan sheet-nya ikut menirukan kebiasaan Sheets mengubah teks berbentuk
+  tanggal menjadi tanggal, supaya bug seperti periode `2026-11` ketahuan di
+  sini, bukan di lapangan.
+- `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
+  pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
+  data yang harus tetap utuh.
+
+> **Catatan:** rangkaian uji yang lebih besar (logika server lengkap dan uji
+> ujung-ke-ujung Chromium untuk `Kader.html`/`Admin.html`) pernah ada tapi
+> disimpan di folder sementara dan ikut terhapus saat folder itu dibersihkan.
+> Yang ada di `uji/` sekarang sengaja ditaruh di dalam repo supaya tidak hilang
+> lagi; sisanya perlu dibangun ulang.
+
+---
+
+## Mengubah nama kader
+
+Pakai menu **🦟 PJB Cipondoh → Ubah nama kader**. Ditanya nama (atau ID) yang
+sekarang, lalu nama barunya, dan ditampilkan konfirmasi sebelum apa pun berubah.
+
+**Jangan mengetik di tab `Master Data`.** Tab itu bukan sumber data — isinya
+dibangun ulang dari sheet `Kader` **setiap 15 menit** oleh pemicu terjadwal,
+jadi ketikan apa pun di sana akan tertimpa beberapa menit kemudian.
+
+Nama kader hanya tersimpan di satu tempat yang berarti: kolom **Nama** di sheet
+`Kader`. Sheet `Rumah` dan `Entri` menyebut kadernya lewat **`Kader ID`**, jadi
+mengganti nama tidak pernah memutus hubungan data — PIN, rumah, entri, dan foto
+semuanya ikut dengan sendirinya.
+
+Mengetik langsung di sheet `Kader` sebenarnya juga sah, tapi ada satu jebakan:
+daftar kader disimpan di cache **6 jam**, dan ketikan manual tidak menaikkan
+versi cache-nya. Akibatnya HP kader dan halaman admin masih memperlihatkan nama
+lama sampai cache itu kedaluwarsa. Menu di atas menaikkan versi cache dan
+membangun ulang `Master Data` sekaligus, jadi perubahannya langsung terlihat.
+
+Dua hal yang ditolak menu ini: nama kosong, dan nama yang sudah dipakai kader
+lain — kader masuk dengan **memilih namanya** dari daftar, jadi dua nama kembar
+membuat mereka tidak bisa membedakan akunnya sendiri.
+
+> **Jangan menjalankan ulang "2. Impor rumah & riwayat Agustus" hanya untuk
+> menerapkan penggantian nama.** Menu itu menulis ulang sheet `Kader` dan
+> `Rumah` dari nol: ID rumah dibuat ulang dan **seluruh PIN diacak ulang**.
+
+Spreadsheet sumber Agustus (`1vmWrnQe…`) berdiri sendiri — tab `Master Data` di
+sana berisi nilai tetap, bukan rumus, jadi suntingan di sana memang menetap,
+tapi tidak berpengaruh apa pun pada web app kecuali impor dijalankan ulang.
+Ubah di sana hanya supaya arsipnya konsisten.
+
+---
 
 ## Periode yang berubah jadi tanggal
 
