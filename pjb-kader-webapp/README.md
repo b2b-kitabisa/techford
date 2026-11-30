@@ -418,6 +418,28 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
+- `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
+  keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
+  dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
+  bukan "fungsinya jalan", melainkan sebaliknya: **tidak ada yang berubah**.
+
+### Menu mana yang aman dijalankan pada database yang sudah terisi
+
+| Menu | Aman? | Catatan |
+|---|---|---|
+| `1. Siapkan database` | ✅ | Hanya membuat sheet yang **belum ada**; yang sudah ada tidak disentuh |
+| `2. Impor rumah & riwayat Agustus` | ❌ **MERUSAK** | Menulis ulang `Kader` dan `Rumah` dari nol |
+| `3. Samakan target kader` | ✅ | Hanya kolom Target |
+| `Bangun Master Data` | ✅ | `Master Data` itu hasil olahan; sumbernya tidak disentuh |
+| `Pasang pemicu terjadwal` | ✅ | Hanya pemicu, bukan data |
+| `Ubah nama kader` | ✅ | Hanya kolom Nama pada satu baris |
+| `Perbaiki periode & sheet entri` | ✅ | Pada database yang sudah sehat: isinya tidak berubah, hanya urutan baris `Periode` yang dirapikan |
+| `⚠ Hapus data percobaan` | ❌ **MERUSAK** | Memang tugasnya menghapus |
+
+Dua yang merusak itu bukan dugaan — `uji-aman.js` membuktikannya: setelah
+`2. Impor` dijalankan pada database terisi, rumah yang ditambahkan kader lewat
+tombol **Rumah baru** hilang dari sheet `Rumah`, isiannya ikut lenyap dari
+`Master Data`, dan **seluruh PIN berubah**.
 
 > **Catatan:** rangkaian uji yang lebih besar (logika server lengkap dan uji
 > ujung-ke-ujung Chromium untuk `Kader.html`/`Admin.html`) pernah ada tapi

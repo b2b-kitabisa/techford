@@ -130,10 +130,38 @@ function buatSandbox(opts = {}) {
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => opts.email || '' }) },
-    DriveApp: {
-      getRootFolder: () => ({ getFoldersByName: () => ({ hasNext: () => false }) }),
-      Access: { DOMAIN_WITH_LINK: 'dom' }, Permission: { VIEW: 'view' },
-    },
+    DriveApp: (() => {
+      const berkas = {};
+      function folder(n) {
+        return {
+          getId: () => n,
+          getName: () => n,
+          getFoldersByName: (nm) => {
+            const anak = n + '/' + nm;
+            let dipakai = false;
+            return { hasNext: () => !dipakai, next: () => { dipakai = true; return folder(anak); } };
+          },
+          createFolder: (nm) => folder(n + '/' + nm),
+          createFile: (b) => {
+            const id = 'FILE' + (Object.keys(berkas).length + 1);
+            berkas[id] = { nama: b._n || 'f', induk: n };
+            return {
+              getUrl: () => 'https://drive.google.com/file/d/' + id + '/view',
+              setSharing() {},
+            };
+          },
+        };
+      }
+      return {
+        getRootFolder: () => folder('root'),
+        getFolderById: (id) => folder(id),
+        getFileById: (id) => ({
+          getName: () => (berkas[id] || {}).nama || 'f',
+          getThumbnail: () => ({ getBytes: () => [1, 2, 3], getContentType: () => 'image/png' }),
+        }),
+        Access: { DOMAIN_WITH_LINK: 'dom' }, Permission: { VIEW: 'view' },
+      };
+    })(),
     ScriptApp: { getProjectTriggers: () => [], getService: () => ({ getUrl: () => 'https://x' }) },
     Utilities: {
       formatDate: (d, tz, fmt) => {
