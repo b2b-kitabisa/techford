@@ -16,6 +16,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Tampilkan tautan web app', 'pjbTampilkanTautan')
     .addSeparator()
+    .addItem('Ubah nama kader', 'pjbUbahNamaKader')
     .addItem('Perbaiki periode & sheet entri', 'pjbPerbaikiPeriode')
     .addItem('⚠ Hapus data percobaan', 'pjbHapusDataPercobaan')
     .addToUi();

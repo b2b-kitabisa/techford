@@ -301,3 +301,90 @@ function pjbBuangFolderPeriode_(periode) {
   });
   return dibuang;
 }
+
+/* ============================================================ ganti nama kader
+ *
+ * Nama kader hanya tersimpan di SATU tempat yang berarti: kolom "Nama" di sheet
+ * Kader. Sheet Rumah dan Entri menyebut kadernya lewat "Kader ID", jadi
+ * mengganti nama tidak pernah memutus hubungan data.
+ *
+ * Mengetik langsung di sheet Kader sebenarnya sah, tapi ada dua jebakan yang
+ * diurus fungsi ini:
+ *   1. daftar kader disimpan di cache 6 jam — tanpa versinya dinaikkan, HP
+ *      kader dan halaman admin masih memakai nama lama sampai cache kedaluwarsa;
+ *   2. tab Master Data dibangun ulang tiap 15 menit dari sheet Kader, jadi
+ *      mengetik di Master Data selalu kalah oleh pembangunan berikutnya.
+ */
+function pjbUbahNamaKader() {
+  var ui = SpreadsheetApp.getUi();
+  var semua = dbKader_();
+  if (!semua.length) { ui.alert('Sheet Kader masih kosong.'); return; }
+
+  var tanya = ui.prompt('Ubah nama kader',
+    'Ketik nama kader yang sekarang (atau ID seperti K0001):', ui.ButtonSet.OK_CANCEL);
+  if (tanya.getSelectedButton() !== ui.Button.OK) return;
+
+  var cari = pjbTeks_(tanya.getResponseText()).trim();
+  if (!cari) { ui.alert('Tidak ada yang diketik. Tidak ada yang diubah.'); return; }
+
+  var cocok = semua.filter(function (k) {
+    return String(k['ID']).toLowerCase() === cari.toLowerCase() ||
+           pjbTeks_(k['Nama']).toLowerCase() === cari.toLowerCase();
+  });
+  if (!cocok.length) {
+    // Kalau tidak persis, ditawarkan yang mirip supaya tidak perlu menebak ejaan.
+    var mirip = semua.filter(function (k) {
+      return pjbTeks_(k['Nama']).toLowerCase().indexOf(cari.toLowerCase()) !== -1;
+    });
+    ui.alert('Kader "' + cari + '" tidak ditemukan.' +
+      (mirip.length ? '\n\nYang mirip:\n· ' + mirip.map(function (k) {
+        return k['ID'] + ' — ' + k['Nama'];
+      }).join('\n· ') : ''));
+    return;
+  }
+  if (cocok.length > 1) {
+    ui.alert('Ada ' + cocok.length + ' kader dengan nama itu. Ketik ID-nya saja:\n· ' +
+      cocok.map(function (k) { return k['ID'] + ' — ' + k['Nama'] + ' (' + k['RW'] + ')'; }).join('\n· '));
+    return;
+  }
+
+  var k = cocok[0];
+  var tanyaBaru = ui.prompt('Ubah nama kader',
+    'Nama sekarang: ' + k['Nama'] + ' (' + k['ID'] + ', ' + k['RW'] + ')\n\nKetik nama barunya:',
+    ui.ButtonSet.OK_CANCEL);
+  if (tanyaBaru.getSelectedButton() !== ui.Button.OK) return;
+
+  var baru = pjbTeks_(tanyaBaru.getResponseText()).trim().replace(/\s+/g, ' ');
+  if (!baru) { ui.alert('Nama baru kosong. Tidak ada yang diubah.'); return; }
+  if (baru === pjbTeks_(k['Nama'])) { ui.alert('Namanya sama dengan yang sekarang.'); return; }
+
+  // Kader masuk dengan memilih NAMANYA dari daftar, jadi nama kembar membuat
+  // mereka tidak bisa membedakan akunnya sendiri.
+  var kembar = semua.filter(function (x) {
+    return String(x['ID']) !== String(k['ID']) &&
+           pjbTeks_(x['Nama']).toLowerCase() === baru.toLowerCase();
+  });
+  if (kembar.length) {
+    ui.alert('Sudah ada kader lain bernama "' + baru + '" (' + kembar[0]['ID'] + ').\n\n' +
+             'Kader masuk dengan memilih namanya dari daftar, jadi dua nama yang sama ' +
+             'membuat mereka tidak bisa membedakan akunnya. Bedakan namanya.');
+    return;
+  }
+
+  var ya = ui.alert('Ubah nama kader?',
+    k['ID'] + '\n\n  ' + k['Nama'] + '\n  menjadi\n  ' + baru + '\n\n' +
+    'Rumah, entri, PIN, dan foto kader ini tidak berubah — semuanya terhubung ' +
+    'lewat ' + k['ID'] + ', bukan lewat nama.\n\n' +
+    'Tab Master Data ikut dibangun ulang sekarang juga.', ui.ButtonSet.YES_NO);
+  if (ya !== ui.Button.YES) return;
+
+  var lama = pjbTeks_(k['Nama']);
+  pjbSimpanKader_(k, { 'Nama': baru });   // menulis baris + menaikkan versi cache
+  dbLog_(pjbEmailAdmin_() || 'admin', 'ubah nama kader', k['ID'] + ': ' + lama + ' -> ' + baru);
+  var n = pjbBangunMasterData();
+
+  ui.alert('Nama sudah diubah.\n\n' + k['ID'] + ': ' + lama + ' -> ' + baru + '\n' +
+    'Master Data dibangun ulang: ' + n + ' baris.\n\n' +
+    'Kader yang sedang membuka aplikasinya perlu menarik layar ke bawah ' +
+    '(muat ulang) untuk melihat nama barunya.');
+}
