@@ -10,7 +10,7 @@ const vm = require('vm');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..');
-const BERKAS = ['Config.gs', 'Db.gs', 'Api.gs', 'Foto.gs', 'MasterData.gs', 'Setup.gs', 'Bersihkan.gs'];
+const BERKAS = ['Config.gs', 'Db.gs', 'Api.gs', 'Foto.gs', 'MasterData.gs', 'Setup.gs', 'Bersihkan.gs', 'ImporBulan.gs'];
 
 /** Sheets diam-diam mengubah teks berbentuk tanggal/angka; itu ikut ditirukan
  *  supaya bug seperti periode "2026-11" -> tanggal ketahuan di sini. */
@@ -210,7 +210,7 @@ function sandboxTerisi(email, extra = {}) {
     'Pengelolaan Sampah (0/1)','Kerja Bakti (K3) (0/1)','Status Foto','Link Foto','Sheet Asal'];
   const r = (rw, kader, nama, rt, dip, pos) =>
     ['Tangerang','Cipondoh',rw,kader,'AGUSTUS','2026','1','2026-08-03','03-08-2026',nama,'cipondoh',
-     nama+' '+rw,'1',rt,dip,pos,dip-pos,'',pos?'Ember/bak mandi':'',pos?0:1,1,0,0,0,'Ada foto','https://x','RW 1'];
+     nama+' '+rw+'-1','1',rt,dip,pos,dip-pos,'',pos?'Ember/bak mandi':'',pos?0:1,1,0,0,0,'Ada foto','https://x','RW 1'];
 
   const baris = [head];
   ['Hasbiallah','Muhayar','Cecep','Ali Idrus','Wardah'].forEach((n, i) =>

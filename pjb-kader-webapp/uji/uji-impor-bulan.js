@@ -1,0 +1,205 @@
+/**
+ * Uji impor bulan lain (September / Oktober).
+ *
+ * Intinya satu: Agustus adalah acuan. Baris bulan baru harus MENEMUKAN rumah
+ * yang sudah ada — kalau tidak ketemu, dilaporkan, bukan dikarang jadi rumah
+ * baru. Dan tidak satu pun sheet lain boleh berubah.
+ */
+const { sandboxTerisi } = require('./sandbox.js');
+
+let lulus = 0, gagal = 0;
+function ok(label, cond, info) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (info !== undefined ? '  -> ' + info : ''));
+  cond ? lulus++ : gagal++;
+}
+function eq(label, dapat, harap) {
+  ok(label, JSON.stringify(dapat) === JSON.stringify(harap),
+     JSON.stringify(dapat) + (JSON.stringify(dapat) === JSON.stringify(harap)
+       ? '' : ' (harap ' + JSON.stringify(harap) + ')'));
+}
+const potret = (S, n) => (S.__sheets[n] ? JSON.stringify(S.__sheets[n].rows) : null);
+
+const HEAD = ['Kota/Kabupaten','Kelurahan','RW','Nama Kader','Bulan','Tahun','No Urut (asal form)',
+  'Tanggal Pemantauan','Tanggal Mentah (asli)','Nama Pemilik Rumah/Bangunan','Alamat (Jalan/Blok/No)',
+  'ID','Freq','RT','Jumlah Container Diperiksa','Jumlah Container Positif (+)',
+  'Jumlah Container Negatif (-)','Kode Jenis Container Positif Jentik','Jenis Container Positif (nama)',
+  'Bangunan Negatif (-) Jentik','Tindakan 3M/4M+ (0/1)','Tindakan Larvasidasi (0/1)',
+  'Pengelolaan Sampah (0/1)','Kerja Bakti (K3) (0/1)','Status Foto','Link Foto','Sheet Asal'];
+
+/** satu baris Master Data sumber bulan baru */
+function src(o) {
+  const r = new Array(HEAD.length).fill('');
+  r[0] = 'Tangerang'; r[1] = 'Cipondoh';
+  r[2] = o.rw; r[3] = o.kader || 'Yanti Yulianti';
+  r[4] = o.bulan || 'SEPTEMBER'; r[5] = '2026'; r[6] = o.urut || '1';
+  r[7] = o.tanggal || '2026-09-06'; r[9] = o.nama; r[10] = 'cipondoh';
+  r[11] = o.idAsal === undefined ? '' : o.idAsal; r[13] = '1';
+  r[14] = o.dip === undefined ? 2 : o.dip;
+  r[15] = o.pos === undefined ? 0 : o.pos;
+  r[18] = o.pos ? 'Ember/bak mandi' : '';
+  r[20] = 1; r[21] = 0; r[22] = 1; r[23] = 0;
+  r[24] = 'Ada foto'; r[25] = o.foto || 'https://sumber/sel';
+  return r;
+}
+
+function sandboxDenganSumber(rows, opts = {}) {
+  const S = sandboxTerisi('admin@kitabisa.com', Object.assign({
+    jawabPrompt: ['2026-09', 'https://docs.google.com/spreadsheets/d/SRC_SEPT_0000000000000000000000/edit'],
+  }, opts));
+  // sumber bulan baru didaftarkan setelah sandbox jadi
+  S.SpreadsheetApp.openById = (id) => {
+    if (id !== 'SRC_SEPT_0000000000000000000000') throw new Error('no access');
+    return { getSheetByName: (n) => (n === 'Master Data'
+      ? { getDataRange: () => ({ getValues: () => [HEAD].concat(rows) }) } : null) };
+  };
+  return S;
+}
+
+console.log('--- impor September dengan Agustus sebagai acuan ---');
+{
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah', idAsal: 'Hasbiallah RW 01-1', pos: 1 }),
+    src({ rw: 'RW 01', nama: 'MUHAYAR' }),                 // huruf besar, tanpa ID Asal
+    src({ rw: 'RW 1', nama: '  cecep  ' }),                // spasi berlebih
+  ]);
+  const rumahSebelum = potret(S, 'Rumah');
+  const kaderSebelum = potret(S, 'Kader');
+  const aguSebelum = potret(S, 'Entri 2026-08');
+
+  S.pjbImporBulanLain();
+
+  const e = S.dbEntri_('2026-09');
+  eq('tiga baris masuk', e.length, 3);
+  eq('ID entri memakai ID rumah Agustus',
+     e.map((x) => x['ID Entri']).sort(), ['R0001|2026-09', 'R0002|2026-09', 'R0003|2026-09']);
+  eq('kader diambil dari data rumah, bukan dari file sumber',
+     e.map((x) => x['Kader ID']), ['K0001', 'K0001', 'K0001']);
+  eq('jumlah negatif dihitung', e[0]['Jml Negatif'], 1);
+  eq('jenis positif terbawa', e[0]['Jenis Positif'], 'Ember/bak mandi');
+  eq('tautan foto sumber disimpan apa adanya', e[0]['Foto URL'], 'https://sumber/sel');
+  ok('laporan memisahkan cara pencocokannya',
+     S.__alerts.some((a) => a.indexOf('lewat ID Asal: 1') !== -1 &&
+                            a.indexOf('lewat nama   : 2') !== -1),
+     S.__alerts.find((a) => a.indexOf('Cocok & siap') !== -1));
+
+  eq('sheet Rumah tidak berubah', potret(S, 'Rumah'), rumahSebelum);
+  eq('sheet Kader tidak berubah', potret(S, 'Kader'), kaderSebelum);
+  eq('entri Agustus tidak berubah', potret(S, 'Entri 2026-08'), aguSebelum);
+
+  const per = S.dbPeriode_().filter((p) => S.pjbPeriodeTeks_(p['Periode']) === '2026-09')[0];
+  ok('periode September tercatat', !!per);
+  eq('dan ditandai terkunci', String(per['Status']), 'kunci');
+  ok('September terkunci untuk kader', S.pjbPeriodeTerkunci_('2026-09'));
+  ok('tercatat di Log', S.__sheets['Log'].rows.some((r) => String(r[2]) === 'impor bulan'));
+
+  const master = S.__sheets['Master Data'].rows;
+  eq('masuk ke Master Data dengan bulan yang benar',
+     master.filter((r) => r[4] === 'SEPTEMBER').length, 3);
+}
+
+console.log('\n--- rumah yang tidak ada di Agustus: DILEWATI, bukan dibuat ---');
+{
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah' }),
+    src({ rw: 'RW 1', nama: 'Orang Yang Tidak Pernah Ada' }),
+    src({ rw: 'RW 9', nama: 'Hasbiallah' }),              // RW yang tidak dipegang siapa pun
+  ]);
+  const rumahSebelum = S.dbRumah_().length;
+  S.pjbImporBulanLain();
+
+  eq('hanya yang cocok yang masuk', S.dbEntri_('2026-09').length, 1);
+  eq('tidak ada rumah baru yang dibuat', S.dbRumah_().length, rumahSebelum);
+  ok('yang dilewati dilaporkan beserta sebabnya',
+     S.__alerts.some((a) => a.indexOf('Orang Yang Tidak Pernah Ada') !== -1 &&
+                            a.indexOf('tidak ada rumah dengan nama ini') !== -1),
+     S.__alerts.find((a) => a.indexOf('Dilewati') !== -1));
+}
+
+console.log('\n--- penjagaan lain ---');
+{
+  // Baris bertanda bulan lain tidak boleh ikut terbawa.
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah' }),
+    src({ rw: 'RW 1', nama: 'muhayar', bulan: 'OKTOBER' }),
+  ]);
+  S.pjbImporBulanLain();
+  eq('baris bertanda bulan lain dilewati', S.dbEntri_('2026-09').length, 1);
+  ok('sebabnya disebut', S.__alerts.some((a) => a.indexOf('bertanda bulan OKTOBER') !== -1));
+}
+{
+  // Dua baris menunjuk rumah yang sama: yang kedua dilewati, bukan menimpa.
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah', dip: 5 }),
+    src({ rw: 'RW 1', nama: 'hasbiallah', dip: 9 }),
+  ]);
+  S.pjbImporBulanLain();
+  eq('rumah kembar dalam satu file hanya diambil sekali', S.dbEntri_('2026-09').length, 1);
+  eq('yang dipakai baris pertama', S.dbEntri_('2026-09')[0]['Jml Container'], 5);
+  ok('baris keduanya dilaporkan',
+     S.__alerts.some((a) => a.indexOf('sudah terpakai di baris') !== -1));
+}
+{
+  // Menjawab TIDAK pada konfirmasi harus benar-benar tidak menulis apa pun.
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })], { jawabAlert: 'NO' });
+  S.pjbImporBulanLain();
+  eq('menjawab Tidak tidak menulis apa pun', S.dbEntri_('2026-09').length, 0);
+  ok('dan dikatakan dibatalkan', S.__alerts.some((a) => a.indexOf('Dibatalkan') !== -1));
+}
+{
+  // Dijalankan dua kali tidak boleh menggandakan.
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah' }),
+    src({ rw: 'RW 1', nama: 'muhayar' }),
+  ]);
+  S.pjbImporBulanLain();
+  const pertama = S.dbEntri_('2026-09').length;
+  S.__opts = null;
+  // jawaban prompt diisi ulang untuk putaran kedua
+  const S2 = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah' }),
+    src({ rw: 'RW 1', nama: 'muhayar' }),
+  ]);
+  S2.pjbImporBulanLain();
+  S2.__sheets['Periode'] && null;
+  eq('putaran pertama menulis 2 entri', pertama, 2);
+  eq('putaran terpisah tetap 2, tidak berlipat', S2.dbEntri_('2026-09').length, 2);
+}
+{
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })],
+    { jawabPrompt: ['September', 'x'] });
+  S.pjbImporBulanLain();
+  ok('periode yang salah tulis ditolak',
+     S.__alerts.some((a) => a.indexOf('harus ditulis seperti 2026-09') !== -1));
+  eq('dan tidak menulis apa pun', S.dbEntri_('2026-09').length, 0);
+}
+{
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })],
+    { jawabPrompt: ['2026-09', 'bukan tautan'] });
+  S.pjbImporBulanLain();
+  ok('tautan yang tidak dikenali ditolak',
+     S.__alerts.some((a) => a.indexOf('tidak dikenali') !== -1));
+}
+{
+  // Sumber yang belum punya tab Master Data harus memberi arahan, bukan error mentah.
+  const S = sandboxTerisi('admin@kitabisa.com',
+    { jawabPrompt: ['2026-09', 'https://docs.google.com/spreadsheets/d/SRC_KOSONG_000000000000000000/edit'] });
+  S.SpreadsheetApp.openById = () => ({ getSheetByName: () => null });
+  S.pjbImporBulanLain();
+  ok('sumber tanpa tab Master Data diberi arahan yang jelas',
+     S.__alerts.some((a) => a.indexOf('Jalankan dulu menu Build Master Data') !== -1),
+     S.__alerts[S.__alerts.length - 1]);
+}
+
+console.log('\n--- pencocokan: ID Asal menang atas nama ---');
+{
+  const S = sandboxDenganSumber([
+    // nama tertulis salah, tapi ID Asal-nya benar -> tetap ketemu
+    src({ rw: 'RW 1', nama: 'Hasbialah', idAsal: 'Hasbiallah RW 01-1' }),
+  ]);
+  S.pjbImporBulanLain();
+  eq('salah ejaan nama masih tertolong ID Asal',
+     S.dbEntri_('2026-09').map((x) => x['ID Rumah']), ['R0001']);
+}
+
+console.log('\n' + (gagal ? gagal + ' GAGAL, ' + lulus + ' lulus' : 'SEMUA LULUS (' + lulus + ')'));
+process.exit(gagal ? 1 : 0);

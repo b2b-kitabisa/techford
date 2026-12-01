@@ -418,6 +418,10 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
+- `uji/uji-impor-bulan.js` — 32 uji impor bulan lain: pencocokan bertingkat,
+  rumah tak dikenal yang harus dilewati (bukan dibuat), baris bertanda bulan
+  lain, rumah kembar dalam satu file, pembatalan, dan sheet lain yang tidak
+  boleh berubah.
 - `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
@@ -434,6 +438,7 @@ node uji/uji-ubah-nama.js
 | `Pasang pemicu terjadwal` | ✅ | Hanya pemicu, bukan data |
 | `Ubah nama kader` | ✅ | Hanya kolom Nama pada satu baris |
 | `Perbaiki periode & sheet entri` | ✅ | Pada database yang sudah sehat: isinya tidak berubah, hanya urutan baris `Periode` yang dirapikan |
+| `Impor bulan lain` | ✅ | Hanya menulis sheet `Entri <periode>` baru + satu baris `Periode`; melapor dulu sebelum menulis |
 | `⚠ Hapus data percobaan` | ❌ **MERUSAK** | Memang tugasnya menghapus |
 
 Dua yang merusak itu bukan dugaan — `uji-aman.js` membuktikannya: setelah
@@ -446,6 +451,54 @@ tombol **Rumah baru** hilang dari sheet `Rumah`, isiannya ikut lenyap dari
 > disimpan di folder sementara dan ikut terhapus saat folder itu dibersihkan.
 > Yang ada di `uji/` sekarang sengaja ditaruh di dalam repo supaya tidak hilang
 > lagi; sisanya perlu dibangun ulang.
+
+---
+
+## Memasukkan bulan lain (September, Oktober, …)
+
+Tiap bulan datang dalam **spreadsheet terpisah**. Dua langkah:
+
+**1. Bangun `Master Data` di spreadsheet bulan itu.** Tempel `Menu.gs` dan
+`MasterData.gs` dari folder `pjb-apps-script-tangerang/` ke Apps Script
+spreadsheet tersebut, lalu jalankan **🦟 Jumantik Tangerang → 1. Build / Update
+Master Data**. Langkah ini juga yang merekonsiliasi tanggalnya: formulir
+Cipondoh ditulis **bulan-hari-tahun** (`09-06-2026` = 6 September), dan
+koreksinya berpatokan pada header `BULAN / TAHUN` tiap blok.
+
+**2. Impor ke database.** Di spreadsheet database, menu **🦟 PJB Cipondoh →
+Impor bulan lain (September/Oktober)**. Ditanya periodenya (`2026-09`) lalu
+tautan spreadsheet sumbernya, kemudian ditampilkan **laporan dulu** — berapa
+cocok, berapa dilewati, dan kenapa — sebelum meminta izin menulis.
+
+### Agustus yang jadi acuan
+
+Nomor urut pada formulir **tidak** dipakai sebagai penghubung; nomor itu bisa
+bergeser antar bulan. Yang menyatukan adalah rumah yang sudah terdaftar sejak
+impor Agustus, dicari bertingkat:
+
+1. kolom `ID` sumber dicocokkan dengan `ID Asal` di sheet `Rumah`
+   (mis. `Hasbiallah RW 01-1`) — ini yang paling kuat, dan masih menolong
+   walau nama pemiliknya salah ketik di bulan itu;
+2. kalau gagal: RW + nama pemilik, tanpa mempedulikan huruf besar/kecil
+   maupun spasi ganda;
+3. kalau masih gagal: **dilaporkan, tidak dikarang menjadi rumah baru**.
+
+**Kader diambil dari data rumah**, bukan dari kolom `Nama Kader` di file bulan
+itu. Kalau namanya ditulis berbeda di sana, entrinya tetap jatuh ke orang yang
+benar — dan perbedaannya ikut dilaporkan sebagai bahan periksa.
+
+Periode yang diimpor otomatis ditandai **`kunci`**: itu data sejarah, kader
+tidak boleh mengubahnya dari HP.
+
+Yang ditulis hanya sheet `Entri <periode>` dan satu baris di `Periode`. Sheet
+`Rumah`, `Kader`, `FotoIndex`, dan entri bulan lain tidak disentuh — ada
+ujinya. Dijalankan dua kali pun tidak menggandakan, karena kuncinya tetap
+`ID Rumah + periode`.
+
+> **Foto bulan impor:** di file sumber, kolom foto berisi tautan ke **sel
+> spreadsheet asalnya**, bukan berkas Drive. Jadi tautannya disimpan apa adanya
+> dan tercatat "Ada foto", tapi gambar kecilnya tidak bisa ditampilkan di web
+> app seperti foto yang diunggah kader langsung.
 
 ---
 

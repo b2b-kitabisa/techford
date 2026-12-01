@@ -1,0 +1,303 @@
+/**
+ * ImporBulan.gs — memasukkan Master Data bulan lain (September, Oktober, …)
+ * ke database web app, dengan Agustus sebagai acuan.
+ *
+ * Tiap bulan datang dalam SPREADSHEET TERPISAH. Yang menyatukannya bukan nomor
+ * urut pada formulir — nomor itu bisa bergeser antar bulan — melainkan rumah
+ * yang sudah terdaftar sejak impor Agustus. Jadi satu baris bulan baru harus
+ * MENEMUKAN rumahnya dulu; kalau tidak ketemu, baris itu dilaporkan, bukan
+ * dikarang menjadi rumah baru.
+ *
+ * Kader pun diambil dari data rumah, bukan dari nama kader di file bulan itu.
+ * Kalau nama kader ditulis berbeda di file September, entrinya tetap jatuh ke
+ * orang yang benar.
+ *
+ * Fungsi ini TIDAK PERNAH menyentuh sheet Rumah, Kader, FotoIndex, maupun
+ * entri periode lain. Yang ditulis hanya sheet "Entri <periode>" dan satu
+ * baris di sheet Periode.
+ */
+
+/** Kolom Master Data sumber yang dipakai. Nama header dicari apa adanya. */
+var IB_KOL = {
+  rw: 'RW',
+  kader: 'Nama Kader',
+  bulan: 'Bulan',
+  tahun: 'Tahun',
+  urut: 'No Urut (asal form)',
+  tanggal: 'Tanggal Pemantauan',
+  nama: 'Nama Pemilik Rumah/Bangunan',
+  alamat: 'Alamat (Jalan/Blok/No)',
+  idAsal: 'ID',
+  rt: 'RT',
+  cDiperiksa: 'Jumlah Container Diperiksa',
+  cPositif: 'Jumlah Container Positif (+)',
+  jenisPositif: 'Jenis Container Positif (nama)',
+  m4: 'Tindakan 3M/4M+ (0/1)',
+  larva: 'Tindakan Larvasidasi (0/1)',
+  sampah: 'Pengelolaan Sampah (0/1)',
+  k3: 'Kerja Bakti (K3) (0/1)',
+  statusFoto: 'Status Foto',
+  linkFoto: 'Link Foto'
+};
+
+function pjbImporBulanLain() {
+  var ui = SpreadsheetApp.getUi();
+
+  var tPeriode = ui.prompt('Impor bulan lain — 1 dari 2',
+    'Periode yang akan diimpor, ditulis seperti 2026-09:', ui.ButtonSet.OK_CANCEL);
+  if (tPeriode.getSelectedButton() !== ui.Button.OK) return;
+  var periode = pjbPeriodeTeks_(pjbTeks_(tPeriode.getResponseText()).trim());
+  if (!/^\d{4}-\d{2}$/.test(periode)) {
+    ui.alert('Periode harus ditulis seperti 2026-09. Tidak ada yang diimpor.');
+    return;
+  }
+
+  var tSumber = ui.prompt('Impor bulan lain — 2 dari 2',
+    'Tempel TAUTAN atau ID spreadsheet sumber bulan ' + pjbLabelPeriode_(periode) + ':',
+    ui.ButtonSet.OK_CANCEL);
+  if (tSumber.getSelectedButton() !== ui.Button.OK) return;
+  var idSumber = pjbIdSpreadsheet_(pjbTeks_(tSumber.getResponseText()));
+  if (!idSumber) { ui.alert('Tautan/ID tidak dikenali. Tidak ada yang diimpor.'); return; }
+
+  var hasil;
+  try {
+    hasil = pjbSiapkanImporBulan_(idSumber, periode);
+  } catch (err) {
+    ui.alert('Gagal membaca sumber:\n\n' + (err && err.message ? err.message : err));
+    return;
+  }
+
+  var ringkas = pjbLaporanImpor_(hasil, periode);
+
+  if (!hasil.siap.length) {
+    ui.alert('Tidak ada baris yang bisa diimpor.\n\n' + ringkas);
+    return;
+  }
+
+  // Laporan kering dulu — menulis baru dilakukan setelah angkanya dilihat.
+  var ya = ui.alert('Tulis ke database?', ringkas +
+    '\n\nTekan YA untuk menulis ke sheet "' + dbEntriSheetName_(periode) + '".\n' +
+    'Sheet Rumah, Kader, FotoIndex, dan entri bulan lain TIDAK disentuh.',
+    ui.ButtonSet.YES_NO);
+  if (ya !== ui.Button.YES) {
+    ui.alert('Dibatalkan. Tidak ada yang ditulis.\n\n' +
+             'Laporan di atas tetap bisa dipakai untuk memperbaiki data sumber dulu.');
+    return;
+  }
+
+  var n = pjbTulisImporBulan_(hasil.siap, periode);
+  dbLog_(pjbEmailAdmin_() || 'admin', 'impor bulan', periode + ': ' + n + ' entri dari ' + idSumber);
+  var baris = pjbBangunMasterData();
+
+  ui.alert('Selesai.\n\n' + ringkas +
+    '\n\nDitulis ke "' + dbEntriSheetName_(periode) + '": ' + n + ' entri.' +
+    '\nPeriode ' + pjbLabelPeriode_(periode) + ' ditandai TERKUNCI (kader tidak bisa mengubahnya).' +
+    '\nMaster Data dibangun ulang: ' + baris + ' baris.');
+}
+
+/** Terima tautan penuh maupun ID polos. */
+function pjbIdSpreadsheet_(teks) {
+  var s = String(teks || '').trim();
+  var m = s.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{30,}$/.test(s) ? s : '';
+}
+
+/**
+ * Baca sumber, cocokkan tiap baris ke rumah yang sudah ada, dan kembalikan
+ * baris yang siap ditulis beserta daftar yang bermasalah. TIDAK menulis apa pun.
+ */
+function pjbSiapkanImporBulan_(idSumber, periode) {
+  var src = SpreadsheetApp.openById(idSumber);   // melempar kalau tidak bisa dibuka
+  var sh = src.getSheetByName(SH_MASTER);
+  if (!sh) throw new Error('Tab "' + SH_MASTER + '" belum ada di spreadsheet itu. ' +
+                           'Jalankan dulu menu Build Master Data di sana.');
+
+  var vals = sh.getDataRange().getValues();
+  if (vals.length < 2) throw new Error('Tab "' + SH_MASTER + '" di sumber masih kosong.');
+
+  var idx = {};
+  vals[0].forEach(function (h, i) { idx[String(h).trim()] = i; });
+  function col(row, nama) {
+    var i = idx[IB_KOL[nama]];
+    return i === undefined ? '' : row[i];
+  }
+  if (idx[IB_KOL.nama] === undefined) {
+    throw new Error('Kolom "' + IB_KOL.nama + '" tidak ditemukan. Susunan Master Data sumber berbeda.');
+  }
+
+  var peta = pjbPetaRumah_();
+  var bulanDiharap = pjbNamaBulanPeriode_(periode);
+
+  var hasil = {
+    total: 0, siap: [], lewat: [],
+    cocokIdAsal: 0, cocokNama: 0,
+    bulanLain: 0, kaderBeda: []
+  };
+  var sudah = {};
+
+  for (var r = 1; r < vals.length; r++) {
+    var row = vals[r];
+    var nama = pjbTeks_(col(row, 'nama'));
+    var rw = pjbTeks_(col(row, 'rw'));
+    if (!nama && !rw) continue;
+    hasil.total++;
+
+    // Baris dari bulan lain tidak boleh ikut terbawa diam-diam.
+    var bulanBaris = pjbTeks_(col(row, 'bulan')).toUpperCase();
+    if (bulanBaris && bulanDiharap && bulanBaris !== bulanDiharap) {
+      hasil.bulanLain++;
+      hasil.lewat.push({ baris: r + 1, rw: rw, nama: nama,
+                         sebab: 'baris bertanda bulan ' + bulanBaris });
+      continue;
+    }
+
+    var temu = pjbCariRumah_(peta, rw, nama, pjbTeks_(col(row, 'idAsal')));
+    if (!temu.rumah) {
+      hasil.lewat.push({ baris: r + 1, rw: rw, nama: nama, sebab: temu.sebab });
+      continue;
+    }
+    if (temu.lewatIdAsal) hasil.cocokIdAsal++; else hasil.cocokNama++;
+
+    var idRumah = String(temu.rumah['ID Rumah']);
+    if (sudah[idRumah]) {
+      hasil.lewat.push({ baris: r + 1, rw: rw, nama: nama,
+                         sebab: 'rumah yang sama sudah terpakai di baris ' + sudah[idRumah] });
+      continue;
+    }
+    sudah[idRumah] = r + 1;
+
+    // Nama kader yang berbeda dicatat sebagai bahan periksa, bukan diikuti:
+    // acuannya tetap kader pemilik rumah sejak Agustus.
+    var kaderSumber = pjbTeks_(col(row, 'kader'));
+    var kaderAcuan = dbKaderById_(temu.rumah['Kader ID']);
+    if (kaderSumber && kaderAcuan &&
+        pjbRapi_(kaderSumber) !== pjbRapi_(kaderAcuan['Nama']) && hasil.kaderBeda.length < 20) {
+      hasil.kaderBeda.push(rw + ' · ' + nama + ': sumber "' + kaderSumber +
+                           '", acuan "' + kaderAcuan['Nama'] + '"');
+    }
+
+    hasil.siap.push(pjbBarisEntriImpor_(row, col, temu.rumah, periode));
+  }
+
+  return hasil;
+}
+
+/** Susun satu baris Entri dari baris Master Data sumber. */
+function pjbBarisEntriImpor_(row, col, rumah, periode) {
+  var idRumah = String(rumah['ID Rumah']);
+  var cDip = pjbAngka_(col(row, 'cDiperiksa'));
+  var cPos = pjbAngka_(col(row, 'cPositif'));
+  var foto = pjbTeks_(col(row, 'linkFoto'));
+
+  return [
+    idRumah + '|' + periode, periode, idRumah, pjbTeks_(rumah['Kader ID']),
+    pjbTeks_(col(row, 'tanggal')), 'ya', '',
+    cDip, cPos, Math.max(0, cDip - cPos),
+    '', pjbTeks_(col(row, 'jenisPositif')), '',
+    pjbAngka_(col(row, 'm4')), pjbAngka_(col(row, 'larva')),
+    pjbAngka_(col(row, 'sampah')), pjbAngka_(col(row, 'k3')),
+    foto, '', '', '',
+    pjbSekarang_(), pjbSekarang_(), 'impor ' + periode, 1
+  ];
+}
+
+/** Indeks rumah: lewat ID Asal, dan lewat RW + nama pemilik. */
+function pjbPetaRumah_() {
+  var peta = { idAsal: {}, nama: {}, kembar: {} };
+  dbRumah_().forEach(function (r) {
+    if (String(r['Aktif']).toLowerCase() === 'tidak') return;
+    var ia = pjbRapi_(r['ID Asal']);
+    if (ia && !peta.idAsal[ia]) peta.idAsal[ia] = r;
+
+    var kunci = pjbRwRapi_(r['RW']) + '|' + pjbRapi_(r['Nama Pemilik']);
+    if (peta.nama[kunci]) peta.kembar[kunci] = true;   // nama kembar dalam satu RW
+    else peta.nama[kunci] = r;
+  });
+  return peta;
+}
+
+function pjbCariRumah_(peta, rw, nama, idAsal) {
+  var ia = pjbRapi_(idAsal);
+  if (ia && peta.idAsal[ia]) return { rumah: peta.idAsal[ia], lewatIdAsal: true };
+
+  var kunci = pjbRwRapi_(rw) + '|' + pjbRapi_(nama);
+  if (peta.kembar[kunci]) {
+    return { rumah: null, sebab: 'ada lebih dari satu rumah dengan nama ini di ' + rw +
+                                 ' — tidak bisa dipastikan yang mana' };
+  }
+  if (peta.nama[kunci]) return { rumah: peta.nama[kunci], lewatIdAsal: false };
+  return { rumah: null, sebab: 'tidak ada rumah dengan nama ini di ' + rw + ' (acuan Agustus)' };
+}
+
+function pjbRapi_(v) {
+  return String(v === null || v === undefined ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** "RW 1", "rw 01", "1" -> "rw 01" */
+function pjbRwRapi_(v) {
+  var s = pjbRapi_(v);
+  var m = s.match(/(\d+)/);
+  return m ? 'rw ' + ('0' + m[1]).slice(-2) : s;
+}
+
+function pjbNamaBulanPeriode_(periode) {
+  var n = parseInt(periode.split('-')[1], 10);
+  return (PJB_BULAN[n - 1] || '').toUpperCase();
+}
+
+/** Penulisan sungguhan: hanya sheet Entri periode itu + satu baris Periode. */
+function pjbTulisImporBulan_(baris, periode) {
+  // Periode sejarah: dikunci supaya kader tidak bisa mengubah data bulan lalu.
+  pjbPastikanPeriode_(periode);
+  pjbSetStatusPeriode_(periode, 'kunci');
+
+  var sheetNama = dbEntriSheetName_(periode);
+  var n = 0;
+  baris.forEach(function (row) {
+    dbUpsert_(sheetNama, PJB_HEAD_ENTRI, 'entri_' + periode, row[0], row);
+    n++;
+  });
+  return n;
+}
+
+/** Ubah status satu periode tanpa menyentuh baris lain. */
+function pjbSetStatusPeriode_(periode, status) {
+  var sh = dbSheet_(SH_PERIODE, PJB_HEAD_PERIODE);
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var vals = sh.getRange(2, 1, last - 1, PJB_HEAD_PERIODE.length).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    if (pjbPeriodeTeks_(vals[i][0]) === periode) {
+      sh.getRange(i + 2, 3, 1, 1).setValues([[status]]);
+      dbNaikkanVersi_('periode');
+      return;
+    }
+  }
+}
+
+function pjbLaporanImpor_(h, periode) {
+  var baris = [
+    'Sumber dibaca    : ' + h.total + ' baris',
+    'Cocok & siap     : ' + h.siap.length,
+    '  · lewat ID Asal: ' + h.cocokIdAsal,
+    '  · lewat nama   : ' + h.cocokNama,
+    'Dilewati         : ' + h.lewat.length
+  ];
+  if (h.bulanLain) baris.push('  · bertanda bulan lain: ' + h.bulanLain);
+
+  if (h.lewat.length) {
+    baris.push('');
+    baris.push('Yang dilewati (maksimal 15 ditampilkan):');
+    h.lewat.slice(0, 15).forEach(function (x) {
+      baris.push('  baris ' + x.baris + ' · ' + x.rw + ' · ' + x.nama + ' — ' + x.sebab);
+    });
+    if (h.lewat.length > 15) baris.push('  … dan ' + (h.lewat.length - 15) + ' lagi.');
+  }
+  if (h.kaderBeda.length) {
+    baris.push('');
+    baris.push('Nama kader berbeda dari acuan Agustus (data tetap ikut acuan):');
+    h.kaderBeda.forEach(function (x) { baris.push('  ' + x); });
+  }
+  return baris.join('\n');
+}
