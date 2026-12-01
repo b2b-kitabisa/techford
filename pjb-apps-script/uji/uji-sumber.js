@@ -29,7 +29,11 @@ function baris(kelurahan, rw, kader, bulan, pemilik, alamat, urut, pos) {
 }
 
 function sheetPalsu(rows) {
-  return { getDataRange: () => ({ getValues: () => [HEAD].concat(rows) }) };
+  // rows boleh berupa daftar baris biasa, atau {__head, __rows} kalau ujinya
+  // perlu susunan kolom yang berbeda.
+  const head = rows && rows.__head ? rows.__head : HEAD;
+  const isi = rows && rows.__rows ? rows.__rows : rows;
+  return { getDataRange: () => ({ getValues: () => [head].concat(isi) }) };
 }
 function ssPalsu(rows) {
   return { getSheetByName: (n) => (n === 'Master Data' ? sheetPalsu(rows) : null) };
@@ -150,6 +154,29 @@ console.log('\n--- ejaan yang sedikit berbeda tetap dikenali kembar ---');
   const p = S.getDashboardPayload(true);
   eq('beda huruf besar/kecil, spasi ganda, dan "RW 1" vs "RW 01" tetap satu baris',
      p.totalRows, 1);
+}
+
+console.log('\n--- Master Data web app (30 kolom) terbaca benar ---');
+{
+  // Master Data database web app punya 3 kolom tambahan di belakang. Salah
+  // satunya "Jenis Container Diperiksa (nama)", yang mengandung frasa
+  // "container diperiksa" persis seperti kolom "Jumlah Container Diperiksa".
+  // Kalau pencocokan headernya salah ambil, jumlah container yang dilaporkan
+  // dashboard jadi nama container — dan ABJ ikut keliru tanpa ada error.
+  const HEAD30 = HEAD.concat(['Jenis Container Diperiksa (nama)', 'Bisa Diperiksa',
+                              'Alasan Tidak Diperiksa']);
+  const b = baris('Cipondoh', 'RW 01', 'Kader A', 'NOVEMBER', 'Rumah X', 'Jl X 1', 'R0001', 1)
+    .concat(['Ember/bak mandi, Tampungan dispenser', 'ya', '']);
+
+  const S = muat([], { '1YoJZB3M94k7Vkd5LSxG47LfJ9hPs8K4NPT8MMdRbMEg':
+    { __head: HEAD30, __rows: [b] } });
+  const p = S.getDashboardPayload(true);
+
+  eq('barisnya terbaca', p.totalRows, 1);
+  eq('jumlah container diambil dari kolom JUMLAH, bukan kolom JENIS',
+     p.rows[0][6], 2);
+  eq('jumlah positifnya benar', p.rows[0][7], 1);
+  eq('bulannya benar', p.rows[0][3], 11);
 }
 
 console.log('\n--- satu sumber mati tidak mematikan dashboard ---');

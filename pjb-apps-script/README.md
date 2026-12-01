@@ -66,13 +66,26 @@ itu petunjuk ada yang perlu diperiksa.
 Script pembangun Master Data Tangerang ada di folder `pjb-apps-script-tangerang/`
 dan dipasang di spreadsheet Tangerang, bukan di sini.
 
+### Memperbarui dashboard yang sudah di-deploy
+
+Dashboard disajikan lewat URL web app (`…/exec`), dan URL itu menyajikan
+**versi yang di-deploy**, bukan kode yang baru disimpan. Jadi setelah menempel
+berkas baru, **Simpan saja tidak cukup**:
+
+**Deploy → Manage deployments → ikon pensil → Version: New version → Deploy.**
+
+URL-nya tetap sama. Cara cepat memastikan versi mana yang sedang berjalan:
+lihat baris kecil di samping judul dashboard. Kalau di situ tertulis rentang
+bulan yang sudah usang (mis. `Jun–Agu 2026` padahal database sudah berisi
+sampai November), berarti yang berjalan masih versi lama.
+
 ### Pengujian
 
 ```
 node uji/uji-sumber.js
 ```
 
-14 uji penggabungan sumber: isian kader bulan berjalan benar-benar sampai ke
+18 uji penggabungan sumber: isian kader bulan berjalan benar-benar sampai ke
 dashboard, Agustus tidak berlipat, bulan/RW/kelurahan/alamat yang berbeda tidak
 salah dianggap kembar, dan satu sumber yang mati tidak mematikan dashboard.
 
