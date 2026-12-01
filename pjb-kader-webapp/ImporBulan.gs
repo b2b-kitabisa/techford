@@ -264,7 +264,7 @@ function pjbBarisEntriImpor_(row, col, rumah, periode) {
 
   return [
     idRumah + '|' + periode, periode, idRumah, pjbTeks_(rumah['Kader ID']),
-    pjbTeks_(col(row, 'tanggal')), 'ya', '',
+    pjbTanggalRapi_(col(row, 'tanggal'), periode), 'ya', '',
     cDip, cPos, Math.max(0, cDip - cPos),
     '', pjbTeks_(col(row, 'jenisPositif')), '',
     pjbAngka_(col(row, 'm4')), pjbAngka_(col(row, 'larva')),
@@ -272,6 +272,50 @@ function pjbBarisEntriImpor_(row, col, rumah, periode) {
     foto, '', '', '',
     pjbSekarang_(), pjbSekarang_(), 'impor ' + periode, 1
   ];
+}
+
+/**
+ * Rapikan tanggal menjadi yyyy-MM-dd.
+ *
+ * Baris yang disalin tangan dari formulir sering membawa bentuk mentahnya,
+ * mis. "10-29-2026" (bulan-hari-tahun, kebiasaan formulir Cipondoh) atau
+ * "29-10-2026". Dibiarkan apa adanya, tanggal itu lolos ke Master Data dan
+ * dashboard tidak bisa membacanya — grafik hariannya diam-diam kehilangan
+ * baris tersebut.
+ *
+ * Yang menentukan mana hari mana bulan adalah PERIODE barisnya, bukan tebakan:
+ * angka yang cocok dengan bulan periode itulah bulannya.
+ */
+function pjbTanggalRapi_(nilai, periode) {
+  if (nilai === null || nilai === undefined || nilai === '') return '';
+
+  if (Object.prototype.toString.call(nilai) === '[object Date]') {
+    return isNaN(nilai.getTime()) ? '' : Utilities.formatDate(nilai, PJB_TZ, 'yyyy-MM-dd');
+  }
+
+  var s = String(nilai).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
+  var bulanPeriode = parseInt(periode.split('-')[1], 10);
+  var tahunPeriode = periode.split('-')[0];
+
+  var m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (m) {
+    var a = parseInt(m[1], 10), b = parseInt(m[2], 10), th = m[3];
+    var bln, hari;
+    if (a === bulanPeriode && b <= 31) { bln = a; hari = b; }
+    else if (b === bulanPeriode && a <= 31) { bln = b; hari = a; }
+    else { bln = b; hari = a; }                 // tidak terbaca: anggap hari-bulan
+    if (bln >= 1 && bln <= 12 && hari >= 1 && hari <= 31) {
+      return th + '-' + ('0' + bln).slice(-2) + '-' + ('0' + hari).slice(-2);
+    }
+  }
+
+  var d = new Date(s);
+  if (!isNaN(d.getTime())) return Utilities.formatDate(d, PJB_TZ, 'yyyy-MM-dd');
+
+  // Tidak terbaca sama sekali: jangan mengarang, pakai awal periodenya.
+  return tahunPeriode + '-' + ('0' + bulanPeriode).slice(-2) + '-01';
 }
 
 /** Indeks rumah: lewat ID Asal, dan lewat RW + nama pemilik. */

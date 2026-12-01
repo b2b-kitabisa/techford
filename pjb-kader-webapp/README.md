@@ -418,13 +418,13 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
-- `uji/uji-impor-bulan.js` — 70 uji impor bulan lain: pencocokan bertingkat,
+- `uji/uji-impor-bulan.js` — 79 uji impor bulan lain: pencocokan bertingkat,
   rumah tak dikenal yang harus dilewati (bukan dibuat), baris bertanda bulan
   lain, rumah kembar dalam satu file, pembatalan, sumber tanpa kolom `ID`,
   usulan nama untuk salah ketik, penulisan borongan (bukan baris demi baris),
   impor ulang yang memperbarui tanpa menggandakan, daftar `Belum Masuk`,
-  perjalanan bolak-balik isi-tangan lalu impor kembali, dan sheet lain yang
-  tidak boleh berubah.
+  perjalanan bolak-balik isi-tangan lalu impor kembali, perapian tanggal
+  mentah, dan sheet lain yang tidak boleh berubah.
 - `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
@@ -560,6 +560,23 @@ header disamakan, jadi tidak ada pemetaan kolom kedua yang harus ikut dijaga.
 
 Setelah itu jalankan **Cek yang belum masuk** lagi untuk memperbarui daftarnya,
 lalu **Bangun Master Data** supaya dashboard ikut terbarui.
+
+> **Jangan menyalin baris langsung ke tab `Master Data`.** Tab itu hasil olahan
+> dan dibangun ulang dari sheet `Entri` tiap 15 menit, jadi salinan tangan di
+> sana akan hilang beberapa menit kemudian. Satu-satunya jalan masuk adalah
+> menu di atas.
+
+### Tanggal yang disalin tangan
+
+Baris yang disalin dari formulir sering membawa bentuk mentahnya, mis.
+`10-29-2026` (bulan-hari-tahun, kebiasaan formulir Cipondoh) atau `29-10-2026`.
+Dibiarkan apa adanya, tanggal itu lolos ke `Master Data` dan dashboard tidak
+bisa membacanya — grafik hariannya diam-diam kehilangan baris tersebut.
+
+Impor merapikannya menjadi `yyyy-MM-dd`, dan yang menentukan mana hari mana
+bulan adalah **periode barisnya**, bukan tebakan: angka yang cocok dengan bulan
+periode itulah bulannya. Yang benar-benar tidak terbaca jatuh ke tanggal 1
+periode itu, bukan dikarang ke bulan lain.
 
 ### Kenapa ditulis sekali jalan
 

@@ -468,5 +468,52 @@ console.log('\n--- isi tangan di "Belum Masuk", lalu impor balik ---');
      JSON.stringify(S.__alerts.slice(-1)));
 }
 
+console.log('\n--- tanggal yang disalin tangan dirapikan ---');
+{
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })]);
+  const T = (v, p) => S.pjbTanggalRapi_(v, p);
+
+  eq('yang sudah benar dibiarkan', T('2026-09-06', '2026-09'), '2026-09-06');
+  // Formulir Cipondoh menulis bulan-hari-tahun.
+  eq('bulan-hari-tahun dikenali dari periodenya', T('10-29-2026', '2026-10'), '2026-10-29');
+  eq('hari-bulan-tahun juga dikenali', T('29-10-2026', '2026-10'), '2026-10-29');
+  // Tanggal 9 September: kedua angkanya sama, tidak ada yang bisa salah.
+  eq('angka kembar tidak membingungkan', T('09-09-2026', '2026-09'), '2026-09-09');
+  eq('garis miring juga diterima', T('10/5/2026', '2026-10'), '2026-10-05');
+  eq('objek Date dari Sheets ikut dirapikan',
+     T(new Date(2026, 9, 29), '2026-10'), '2026-10-29');
+  eq('kosong tetap kosong', T('', '2026-10'), '');
+  // Tidak terbaca: jangan mengarang tanggal di luar bulannya.
+  eq('yang tak terbaca jatuh ke awal periodenya', T('entah kapan', '2026-10'), '2026-10-01');
+}
+
+{
+  // Perjalanan penuh: baris diisi tangan dengan tanggal mentah.
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })]);
+  S.pjbImporBulanLain();
+  const jawab = (teks) => {
+    S.SpreadsheetApp.getUi = ((asli) => () => {
+      const ui = asli();
+      ui.prompt = () => ({ getSelectedButton: () => 'OK', getResponseText: () => teks });
+      return ui;
+    })(S.SpreadsheetApp.getUi);
+  };
+  jawab('2026-09');
+  S.pjbDaftarBelumMasuk();
+
+  const sh = S.__sheets['Belum Masuk'];
+  const H = sh.headers;
+  const baris = sh.rows.filter((r) => /^R\d+$/.test(String(r[6])))[0];
+  baris[H.indexOf('Tanggal Pemantauan')] = '09-18-2026';   // bentuk mentah formulir
+  baris[H.indexOf('Jumlah Container Diperiksa')] = 3;
+
+  jawab('2026-09');
+  S.pjbImporDariBelumMasuk();
+
+  const e = S.dbEntri_('2026-09').filter((x) => String(x['ID Rumah']) === String(baris[6]))[0];
+  eq('tanggal mentah ikut dirapikan saat masuk database',
+     String(e['Tanggal']), '2026-09-18');
+}
+
 console.log('\n' + (gagal ? gagal + ' GAGAL, ' + lulus + ' lulus' : 'SEMUA LULUS (' + lulus + ')'));
 process.exit(gagal ? 1 : 0);
