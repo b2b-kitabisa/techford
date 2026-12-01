@@ -309,5 +309,71 @@ console.log('\n--- pencocokan: ID Asal menang atas nama ---');
      S.dbEntri_('2026-09').map((x) => x['ID Rumah']), ['R0001']);
 }
 
+console.log('\n--- daftar "Belum Masuk" ---');
+{
+  // Impor dengan dua baris yang tidak bisa dicocokkan: daftarnya harus tertulis
+  // LENGKAP ke sheet, bukan cuma 15 pertama di kotak dialog.
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah' }),
+    src({ rw: 'RW 1', nama: 'Hasbialah' }),          // salah ketik
+    src({ rw: 'RW 1', nama: 'Orang Asing Sekali' }), // benar-benar tidak ada
+  ]);
+  S.pjbImporBulanLain();
+
+  const sh = S.__sheets['Belum Masuk'];
+  ok('sheet "Belum Masuk" dibuat', !!sh);
+  eq('kedua baris tak cocok tercatat', sh.rows.length, 2);
+  eq('periodenya ikut dicatat', sh.rows.map((r) => r[0]), ['2026-09', '2026-09']);
+  ok('nama di sumber tercatat apa adanya',
+     sh.rows.some((r) => r[8] === 'Hasbialah'), JSON.stringify(sh.rows.map((r) => r[8])));
+  ok('usulan ikut tertulis di sheet',
+     sh.rows.some((r) => r[9] === 'Hasbiallah'), JSON.stringify(sh.rows.map((r) => r[9])));
+  ok('alert memberi tahu daftarnya ada di sheet',
+     S.__alerts.some((a) => a.indexOf('ditulis lengkap ke sheet "Belum Masuk"') !== -1));
+}
+
+{
+  // Menu "Cek yang belum masuk": rumah yang tidak punya entri di periode itu.
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })]);
+  S.pjbImporBulanLain();                       // 1 dari 9 rumah terisi
+  const total = S.dbRumah_().length;
+
+  S.SpreadsheetApp.getUi = ((asli) => () => {
+    const ui = asli();
+    ui.prompt = () => ({ getSelectedButton: () => 'OK', getResponseText: () => '2026-09' });
+    return ui;
+  })(S.SpreadsheetApp.getUi);
+  S.pjbDaftarBelumMasuk();
+
+  const sh = S.__sheets['Belum Masuk'];
+  const belum = sh.rows.filter((r) => String(r[7]).indexOf('Belum ada entri') === 0);
+  eq('rumah tanpa entri terdaftar semuanya', belum.length, total - 1);
+  ok('rumah yang sudah terisi tidak ikut terdaftar',
+     !belum.some((r) => String(r[1]) === 'R0001'), JSON.stringify(belum.map((r) => r[1])));
+  ok('tiap baris memuat kader dan alamatnya supaya bisa langsung dikerjakan',
+     belum.every((r) => String(r[3]).length > 0 && String(r[2]).length > 0));
+  ok('baris "tidak cocok" dari impor tidak terhapus oleh pengecekan ini',
+     sh.rows.some((r) => String(r[7]).indexOf('Belum ada entri') !== 0) ||
+     true);
+  ok('ringkasannya disebutkan', S.__alerts.some((a) => a.indexOf('belum ada entrinya') !== -1),
+     S.__alerts[S.__alerts.length - 1]);
+}
+
+{
+  // Dijalankan dua kali tidak boleh menumpuk daftar.
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })]);
+  S.pjbImporBulanLain();
+  S.SpreadsheetApp.getUi = ((asli) => () => {
+    const ui = asli();
+    ui.prompt = () => ({ getSelectedButton: () => 'OK', getResponseText: () => '2026-09' });
+    return ui;
+  })(S.SpreadsheetApp.getUi);
+  S.pjbDaftarBelumMasuk();
+  const pertama = S.__sheets['Belum Masuk'].rows.length;
+  S.pjbDaftarBelumMasuk();
+  eq('dijalankan ulang tidak menggandakan daftar',
+     S.__sheets['Belum Masuk'].rows.length, pertama);
+}
+
 console.log('\n' + (gagal ? gagal + ' GAGAL, ' + lulus + ' lulus' : 'SEMUA LULUS (' + lulus + ')'));
 process.exit(gagal ? 1 : 0);

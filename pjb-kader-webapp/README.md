@@ -418,12 +418,12 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
-- `uji/uji-impor-bulan.js` — 45 uji impor bulan lain: pencocokan bertingkat,
+- `uji/uji-impor-bulan.js` — 57 uji impor bulan lain: pencocokan bertingkat,
   rumah tak dikenal yang harus dilewati (bukan dibuat), baris bertanda bulan
   lain, rumah kembar dalam satu file, pembatalan, sumber tanpa kolom `ID`,
   usulan nama untuk salah ketik, penulisan borongan (bukan baris demi baris),
-  impor ulang yang memperbarui tanpa menggandakan, dan sheet lain yang tidak
-  boleh berubah.
+  impor ulang yang memperbarui tanpa menggandakan, daftar `Belum Masuk`, dan
+  sheet lain yang tidak boleh berubah.
 - `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
@@ -441,6 +441,7 @@ node uji/uji-ubah-nama.js
 | `Ubah nama kader` | ✅ | Hanya kolom Nama pada satu baris |
 | `Perbaiki periode & sheet entri` | ✅ | Pada database yang sudah sehat: isinya tidak berubah, hanya urutan baris `Periode` yang dirapikan |
 | `Impor bulan lain` | ✅ | Hanya menulis sheet `Entri <periode>` baru + satu baris `Periode`; melapor dulu sebelum menulis |
+| `Cek yang belum masuk` | ✅ | Hanya membaca; menulis sheet `Belum Masuk` saja |
 | `⚠ Hapus data percobaan` | ❌ **MERUSAK** | Memang tugasnya menghapus |
 
 Dua yang merusak itu bukan dugaan — `uji-aman.js` membuktikannya: setelah
@@ -507,6 +508,29 @@ Yang ditulis hanya sheet `Entri <periode>` dan satu baris di `Periode`. Sheet
 ujinya. Dijalankan dua kali pun tidak menggandakan, karena kuncinya tetap
 `ID Rumah + periode`: baris yang sama diperbarui, baris lama yang tidak ada di
 sumber baru tetap tinggal.
+
+### Melihat yang belum masuk
+
+Laporan impor hanya memuat 15 baris pertama di kotak dialog — sisanya cuma jadi
+angka, dan angka tidak bisa ditindaklanjuti. Karena itu daftarnya ditulis ke
+sheet **`Belum Masuk`**, yang memuat dua macam baris, dibedakan kolom **Sebab**:
+
+| Sebab | Artinya | Kolom yang terisi |
+|---|---|---|
+| `Belum ada entri untuk periode ini` | rumah terdaftar, tapi tidak ada entrinya di bulan itu | ID Rumah, RW, Kader, Pemilik, Alamat, RT |
+| selainnya (mis. "tidak ada rumah dengan nama ini…") | baris sumber yang tidak bisa dicocokkan saat impor | RW, Nama di Sumber, Usulan |
+
+Yang pertama menjawab **"mana yang kurang"**, yang kedua menjawab **"kenapa"** —
+dan keduanya saling melengkapi, karena satu rumah yang kurang biasanya berasal
+dari satu baris sumber yang namanya berbeda.
+
+Impor mengisi baris jenis kedua dengan sendirinya. Untuk jenis pertama, jalankan
+menu **🦟 PJB Cipondoh → Cek yang belum masuk**; periodenya boleh dikosongkan
+untuk memeriksa semua bulan sekaligus. Keduanya ditulis sekali jalan dan
+dijalankan ulang tidak menggandakan daftarnya.
+
+Sheet ini tinggal disaring per `Periode` atau per `RW` untuk membagi pekerjaan
+pengisian manual.
 
 ### Kenapa ditulis sekali jalan
 

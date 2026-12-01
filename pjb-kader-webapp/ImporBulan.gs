@@ -86,6 +86,7 @@ function pjbImporBulanLain() {
   }
 
   var n = pjbTulisImporBulan_(hasil.siap, periode);
+  pjbCatatDilewati_(periode, hasil.lewat);
   dbLog_(pjbEmailAdmin_() || 'admin', 'impor bulan', periode + ': ' + n + ' entri dari ' + idSumber);
 
   // Master Data sengaja TIDAK dibangun di sini. Menumpuk dua pekerjaan berat
@@ -94,6 +95,10 @@ function pjbImporBulanLain() {
   ui.alert('Selesai.\n\n' + ringkas +
     '\n\nDitulis ke "' + dbEntriSheetName_(periode) + '": ' + n + ' entri.' +
     '\nPeriode ' + pjbLabelPeriode_(periode) + ' ditandai TERKUNCI (kader tidak bisa mengubahnya).' +
+    (hasil.lewat.length
+      ? '\n\nYang dilewati ditulis lengkap ke sheet "' + SH_BELUM + '" (' +
+        hasil.lewat.length + ' baris), bukan cuma 15 yang tampil di atas.'
+      : '') +
     '\n\nMaster Data belum dibangun ulang. Pemicu terjadwal akan melakukannya ' +
     'dalam 15 menit, atau jalankan menu "Bangun Master Data" kalau ingin sekarang.');
 }
@@ -408,4 +413,111 @@ function pjbLaporanImpor_(h, periode) {
     h.kaderBeda.forEach(function (x) { baris.push('  ' + x); });
   }
   return baris.join('\n');
+}
+
+/* ========================================================== yang belum masuk
+ *
+ * Laporan impor hanya memuat 15 baris pertama di kotak dialog — sisanya cuma
+ * jadi angka. Untuk bisa ditindaklanjuti, daftarnya harus bisa dibuka,
+ * disaring, dan dicetak. Jadi ditulis ke sheet.
+ *
+ * Sheet "Belum Masuk" memuat dua macam baris, dibedakan kolom Sebab:
+ *   · rumah yang terdaftar tapi tidak punya entri di periode itu;
+ *   · baris sumber yang tidak bisa dicocokkan saat impor.
+ * Keduanya dibutuhkan: yang pertama menjawab "mana yang kurang", yang kedua
+ * menjawab "kenapa".
+ */
+
+var SH_BELUM = 'Belum Masuk';
+var PJB_HEAD_BELUM = ['Periode', 'ID Rumah', 'RW', 'Nama Kader', 'Nama Pemilik',
+                      'Alamat', 'RT', 'Sebab', 'Nama di Sumber', 'Usulan'];
+
+function pjbDaftarBelumMasuk() {
+  var ui = SpreadsheetApp.getUi();
+  var t = ui.prompt('Cek yang belum masuk',
+    'Periode yang mau diperiksa, ditulis seperti 2026-09.\n' +
+    'Kosongkan untuk memeriksa SEMUA periode sekaligus.', ui.ButtonSet.OK_CANCEL);
+  if (t.getSelectedButton() !== ui.Button.OK) return;
+
+  var isian = pjbTeks_(t.getResponseText()).trim();
+  var daftarPeriode;
+  if (!isian) {
+    daftarPeriode = pjbDaftarPeriode_().map(function (p) { return p.periode; });
+  } else {
+    var p = pjbPeriodeTeks_(isian);
+    if (!/^\d{4}-\d{2}$/.test(p)) { ui.alert('Periode harus ditulis seperti 2026-09.'); return; }
+    daftarPeriode = [p];
+  }
+
+  var kaderMap = {};
+  dbKader_().forEach(function (k) { kaderMap[String(k['ID'])] = k; });
+  var rumah = dbRumah_().filter(function (r) {
+    return String(r['Aktif']).toLowerCase() !== 'tidak';
+  });
+
+  var baris = [];
+  var ringkas = [];
+  daftarPeriode.forEach(function (periode) {
+    var ada = {};
+    dbEntri_(periode).forEach(function (e) { ada[String(e['ID Rumah'])] = true; });
+
+    var kurang = rumah.filter(function (r) { return !ada[String(r['ID Rumah'])]; });
+    kurang.forEach(function (r) {
+      var k = kaderMap[String(r['Kader ID'])] || {};
+      baris.push([periode, r['ID Rumah'], r['RW'], pjbTeks_(k['Nama']),
+                  r['Nama Pemilik'], r['Alamat'], pjbTeks_(r['RT']),
+                  'Belum ada entri untuk periode ini', '', '']);
+    });
+    ringkas.push(pjbLabelPeriode_(periode) + ': ' + kurang.length + ' dari ' +
+                 rumah.length + ' rumah belum ada entrinya');
+  });
+
+  // Baris "tidak cocok" hasil impor tetap dipertahankan — isinya penjelasan
+  // yang tidak bisa dihitung ulang dari database.
+  var simpan = pjbBacaBelumMasuk_().filter(function (r) {
+    return String(r[7]).indexOf('Belum ada entri') !== 0;
+  });
+
+  pjbTulisBelumMasuk_(simpan.concat(baris));
+  ui.alert('Selesai.\n\n' + ringkas.join('\n') +
+    '\n\nDaftar lengkapnya ada di sheet "' + SH_BELUM + '".' +
+    '\nSaring kolom Periode atau RW untuk membagi pekerjaannya.');
+}
+
+function pjbBacaBelumMasuk_() {
+  var sh = dbSheet_(SH_BELUM, PJB_HEAD_BELUM);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, PJB_HEAD_BELUM.length).getValues()
+    .filter(function (r) { return String(r[0] || '').trim() !== ''; });
+}
+
+/** Ditulis sekali jalan, seperti impornya. */
+function pjbTulisBelumMasuk_(baris) {
+  var sh = dbSheet_(SH_BELUM, PJB_HEAD_BELUM);
+  var lebar = PJB_HEAD_BELUM.length;
+  var last = sh.getLastRow();
+
+  baris.sort(function (a, b) {
+    var x = String(a[0]) + '|' + pjbRwRapi_(a[2]) + '|' + pjbRapi_(a[4]);
+    var y = String(b[0]) + '|' + pjbRwRapi_(b[2]) + '|' + pjbRapi_(b[4]);
+    return x < y ? -1 : (x > y ? 1 : 0);
+  });
+
+  if (baris.length) sh.getRange(2, 1, baris.length, lebar).setValues(baris);
+  if (last - 1 > baris.length) {
+    sh.getRange(baris.length + 2, 1, last - 1 - baris.length, lebar).clearContent();
+  }
+}
+
+/** Dipanggil setelah impor: simpan baris sumber yang tidak bisa dicocokkan. */
+function pjbCatatDilewati_(periode, lewat) {
+  var lain = pjbBacaBelumMasuk_().filter(function (r) {
+    // baris "tidak cocok" periode ini diganti; selebihnya dipertahankan
+    return !(String(r[0]) === periode && String(r[7]).indexOf('Belum ada entri') !== 0);
+  });
+  var baru = lewat.map(function (x) {
+    return [periode, '', x.rw, '', '', '', '', x.sebab, x.nama, x.usul || ''];
+  });
+  pjbTulisBelumMasuk_(lain.concat(baru));
 }
