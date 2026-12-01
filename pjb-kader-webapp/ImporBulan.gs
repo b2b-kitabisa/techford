@@ -129,9 +129,15 @@ function pjbSiapkanImporBulan_(idSumber, periode) {
   var peta = pjbPetaRumah_();
   var bulanDiharap = pjbNamaBulanPeriode_(periode);
 
+  // Pembangun Master Data versi baru tidak lagi menulis kolom "ID", sedangkan
+  // sheet Rumah menyimpan ID Asal dari versi lama. Kalau kolomnya memang tidak
+  // ada, pencocokan hanya bisa lewat RW + nama — itu bukan kesalahan, tapi
+  // harus dikatakan, karena penolong untuk nama yang salah ketik jadi hilang.
+  var adaKolomId = idx[IB_KOL.idAsal] !== undefined;
+
   var hasil = {
     total: 0, siap: [], lewat: [],
-    cocokIdAsal: 0, cocokNama: 0,
+    cocokIdAsal: 0, cocokNama: 0, adaKolomId: adaKolomId,
     bulanLain: 0, kaderBeda: []
   };
   var sudah = {};
@@ -180,7 +186,61 @@ function pjbSiapkanImporBulan_(idSumber, periode) {
     hasil.siap.push(pjbBarisEntriImpor_(row, col, temu.rumah, periode));
   }
 
+  pjbUsulkanNamaMirip_(peta, hasil.lewat);
   return hasil;
+}
+
+/**
+ * Untuk baris yang tidak ketemu, tawarkan nama termirip di RW yang sama.
+ * Ini hanya USULAN yang dicetak di laporan — tidak pernah dipakai mencocokkan
+ * sendiri, karena menebak nama orang terlalu mahal kalau salah.
+ *
+ * Dihitung hanya untuk baris yang benar-benar ditampilkan, supaya file dengan
+ * ratusan baris tak cocok tidak membuat menu ini menggantung.
+ */
+function pjbUsulkanNamaMirip_(peta, lewat) {
+  var kunciSemua = Object.keys(peta.nama);
+  lewat.slice(0, 15).forEach(function (x) {
+    if (x.sebab.indexOf('tidak ada rumah dengan nama ini') === -1) return;
+    var rwKunci = pjbRwRapi_(x.rw) + '|';
+    var target = pjbRapi_(x.nama);
+    var terbaik = '', skor = 0;
+    kunciSemua.forEach(function (k) {
+      if (k.indexOf(rwKunci) !== 0) return;
+      var kandidat = k.substring(rwKunci.length);
+      var s = pjbMiripnya_(target, kandidat);
+      if (s > skor) { skor = s; terbaik = peta.nama[k]['Nama Pemilik']; }
+    });
+    if (skor >= 0.7) x.usul = terbaik;
+  });
+}
+
+/** Kemiripan 0..1 dari jarak sunting sederhana. */
+function pjbMiripnya_(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  var panjang = Math.max(a.length, b.length);
+  var d = pjbJarakSunting_(a, b);
+  return (panjang - d) / panjang;
+}
+
+function pjbJarakSunting_(a, b) {
+  var baris = [];
+  for (var j = 0; j <= b.length; j++) baris[j] = j;
+  for (var i = 1; i <= a.length; i++) {
+    var sebelumnya = baris[0];
+    baris[0] = i;
+    for (var k = 1; k <= b.length; k++) {
+      var simpan = baris[k];
+      baris[k] = Math.min(
+        baris[k] + 1,
+        baris[k - 1] + 1,
+        sebelumnya + (a.charAt(i - 1) === b.charAt(k - 1) ? 0 : 1)
+      );
+      sebelumnya = simpan;
+    }
+  }
+  return baris[b.length];
 }
 
 /** Susun satu baris Entri dari baris Master Data sumber. */
@@ -285,12 +345,18 @@ function pjbLaporanImpor_(h, periode) {
     'Dilewati         : ' + h.lewat.length
   ];
   if (h.bulanLain) baris.push('  · bertanda bulan lain: ' + h.bulanLain);
+  if (!h.adaKolomId) {
+    baris.push('');
+    baris.push('Catatan: sumber ini tidak punya kolom "ID", jadi pencocokan hanya');
+    baris.push('lewat RW + nama pemilik. Nama yang salah ketik tidak bisa ditolong.');
+  }
 
   if (h.lewat.length) {
     baris.push('');
     baris.push('Yang dilewati (maksimal 15 ditampilkan):');
     h.lewat.slice(0, 15).forEach(function (x) {
-      baris.push('  baris ' + x.baris + ' · ' + x.rw + ' · ' + x.nama + ' — ' + x.sebab);
+      baris.push('  baris ' + x.baris + ' · ' + x.rw + ' · ' + x.nama + ' — ' + x.sebab +
+                 (x.usul ? '\n      mungkin maksudnya: "' + x.usul + '"' : ''));
     });
     if (h.lewat.length > 15) baris.push('  … dan ' + (h.lewat.length - 15) + ' lagi.');
   }

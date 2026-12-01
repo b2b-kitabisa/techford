@@ -190,6 +190,50 @@ console.log('\n--- penjagaan lain ---');
      S.__alerts[S.__alerts.length - 1]);
 }
 
+console.log('\n--- sumber tanpa kolom "ID" (pembangun Master Data versi baru) ---');
+{
+  // File Oktober yang baru dibangun tidak lagi punya kolom "ID". Impornya harus
+  // tetap jalan lewat RW + nama, dan laporannya harus mengatakan apa yang hilang.
+  const HEAD_BARU = HEAD.filter((h) => h !== 'ID' && h !== 'Freq');
+  const buang = (r) => r.filter((_, i) => HEAD[i] !== 'ID' && HEAD[i] !== 'Freq');
+  const S = sandboxTerisi('admin@kitabisa.com', {
+    jawabPrompt: ['2026-10', 'https://docs.google.com/spreadsheets/d/SRC_OKT_00000000000000000000000/edit'],
+  });
+  S.SpreadsheetApp.openById = () => ({ getSheetByName: (n) => (n === 'Master Data'
+    ? { getDataRange: () => ({ getValues: () => [HEAD_BARU].concat([
+        buang(src({ rw: 'RW 1', nama: 'Hasbiallah', bulan: 'OKTOBER' })),
+        buang(src({ rw: 'RW 1', nama: 'muhayar', bulan: 'OKTOBER' })),
+      ]) }) } : null) });
+
+  S.pjbImporBulanLain();
+  eq('tetap bisa diimpor tanpa kolom ID', S.dbEntri_('2026-10').length, 2);
+  eq('semuanya cocok lewat nama',
+     S.dbEntri_('2026-10').map((e) => e['ID Rumah']).sort(), ['R0001', 'R0002']);
+  ok('laporan menyebut kolom ID tidak ada',
+     S.__alerts.some((a) => a.indexOf('tidak punya kolom "ID"') !== -1),
+     S.__alerts.find((a) => a.indexOf('Cocok & siap') !== -1));
+}
+
+console.log('\n--- nama salah ketik: diusulkan, bukan dicocokkan diam-diam ---');
+{
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbialah' }),      // kurang satu huruf, tanpa ID Asal
+  ]);
+  S.pjbImporBulanLain();
+  eq('tidak dicocokkan otomatis', S.dbEntri_('2026-09').length, 0);
+  ok('tapi nama yang mungkin dimaksud diusulkan',
+     S.__alerts.some((a) => a.indexOf('mungkin maksudnya: "Hasbiallah"') !== -1),
+     S.__alerts.find((a) => a.indexOf('Dilewati') !== -1));
+}
+{
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Nama Yang Sama Sekali Lain' }),
+  ]);
+  S.pjbImporBulanLain();
+  ok('nama yang jauh berbeda tidak diberi usulan asal-asalan',
+     !S.__alerts.some((a) => a.indexOf('mungkin maksudnya') !== -1));
+}
+
 console.log('\n--- pencocokan: ID Asal menang atas nama ---');
 {
   const S = sandboxDenganSumber([

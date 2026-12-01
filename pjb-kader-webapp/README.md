@@ -418,10 +418,10 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
-- `uji/uji-impor-bulan.js` — 32 uji impor bulan lain: pencocokan bertingkat,
+- `uji/uji-impor-bulan.js` — 38 uji impor bulan lain: pencocokan bertingkat,
   rumah tak dikenal yang harus dilewati (bukan dibuat), baris bertanda bulan
-  lain, rumah kembar dalam satu file, pembatalan, dan sheet lain yang tidak
-  boleh berubah.
+  lain, rumah kembar dalam satu file, pembatalan, sumber tanpa kolom `ID`,
+  usulan nama untuk salah ketik, dan sheet lain yang tidak boleh berubah.
 - `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
@@ -481,7 +481,17 @@ impor Agustus, dicari bertingkat:
    walau nama pemiliknya salah ketik di bulan itu;
 2. kalau gagal: RW + nama pemilik, tanpa mempedulikan huruf besar/kecil
    maupun spasi ganda;
-3. kalau masih gagal: **dilaporkan, tidak dikarang menjadi rumah baru**.
+3. kalau masih gagal: **dilaporkan, tidak dikarang menjadi rumah baru** —
+   lengkap dengan usulan nama termirip di RW itu ("mungkin maksudnya: …"),
+   supaya salah ketik gampang ditemukan. Usulan itu **hanya dicetak**, tidak
+   pernah dipakai mencocokkan sendiri: menebak nama orang terlalu mahal kalau
+   salah.
+
+> **Kolom `ID` tidak selalu ada.** Pembangun Master Data versi sekarang tidak
+> lagi menulisnya, sedangkan sheet `Rumah` menyimpan `ID Asal` dari versi lama.
+> Kalau sumbernya tidak punya kolom itu, impornya tetap jalan lewat RW + nama,
+> dan laporannya mengatakan bahwa penolong untuk nama salah ketik sedang tidak
+> tersedia. Tidak ada yang perlu diubah di kode.
 
 **Kader diambil dari data rumah**, bukan dari kolom `Nama Kader` di file bulan
 itu. Kalau namanya ditulis berbeda di sana, entrinya tetap jatuh ke orang yang
