@@ -120,7 +120,10 @@ function pjbSiapkanImporBulan_(idSumber, periode) {
   var sh = src.getSheetByName(SH_MASTER);
   if (!sh) throw new Error('Tab "' + SH_MASTER + '" belum ada di spreadsheet itu. ' +
                            'Jalankan dulu menu Build Master Data di sana.');
+  return pjbSiapkanDariSheet_(sh, periode);
+}
 
+function pjbSiapkanDariSheet_(sh, periode) {
   var vals = sh.getDataRange().getValues();
   if (vals.length < 2) throw new Error('Tab "' + SH_MASTER + '" di sumber masih kosong.');
 
@@ -166,7 +169,8 @@ function pjbSiapkanImporBulan_(idSumber, periode) {
       continue;
     }
 
-    var temu = pjbCariRumah_(peta, rw, nama, pjbTeks_(col(row, 'idAsal')));
+    var temu = pjbCariRumah_(peta, rw, nama, pjbTeks_(col(row, 'idAsal')),
+                             pjbTeks_(col(row, 'urut')));
     if (!temu.rumah) {
       hasil.lewat.push({ baris: r + 1, rw: rw, nama: nama, sebab: temu.sebab });
       continue;
@@ -272,9 +276,10 @@ function pjbBarisEntriImpor_(row, col, rumah, periode) {
 
 /** Indeks rumah: lewat ID Asal, dan lewat RW + nama pemilik. */
 function pjbPetaRumah_() {
-  var peta = { idAsal: {}, nama: {}, kembar: {} };
+  var peta = { id: {}, idAsal: {}, nama: {}, kembar: {} };
   dbRumah_().forEach(function (r) {
     if (String(r['Aktif']).toLowerCase() === 'tidak') return;
+    peta.id[String(r['ID Rumah']).toUpperCase()] = r;
     var ia = pjbRapi_(r['ID Asal']);
     if (ia && !peta.idAsal[ia]) peta.idAsal[ia] = r;
 
@@ -285,7 +290,15 @@ function pjbPetaRumah_() {
   return peta;
 }
 
-function pjbCariRumah_(peta, rw, nama, idAsal) {
+function pjbCariRumah_(peta, rw, nama, idAsal, urut) {
+  // Baris yang berasal dari sheet "Belum Masuk" membawa ID rumahnya sendiri di
+  // kolom No Urut. Itu pasti, jadi didahulukan: nama boleh ditulis ulang
+  // seperti apa pun tanpa membuat barisnya tersesat.
+  var ur = pjbTeks_(urut).trim();
+  if (/^R\d+$/i.test(ur) && peta.id[ur.toUpperCase()]) {
+    return { rumah: peta.id[ur.toUpperCase()], lewatIdAsal: true };
+  }
+
   var ia = pjbRapi_(idAsal);
   if (ia && peta.idAsal[ia]) return { rumah: peta.idAsal[ia], lewatIdAsal: true };
 
@@ -429,8 +442,16 @@ function pjbLaporanImpor_(h, periode) {
  */
 
 var SH_BELUM = 'Belum Masuk';
-var PJB_HEAD_BELUM = ['Periode', 'ID Rumah', 'RW', 'Nama Kader', 'Nama Pemilik',
-                      'Alamat', 'RT', 'Sebab', 'Nama di Sumber', 'Usulan'];
+
+/**
+ * Susunannya SAMA PERSIS dengan Master Data, lalu tiga kolom keterangan di
+ * belakang. Ini disengaja: kolom A sampai AA sejajar dengan tab Master Data
+ * di spreadsheet sumber, jadi satu baris bisa disalin-tempel apa adanya tanpa
+ * menggeser-geser kolom. Keterangan ditaruh paling belakang supaya tidak
+ * merusak kesejajaran itu.
+ */
+var PJB_HEAD_BELUM = PJB_HEAD_MASTER.concat(['Sebab', 'Nama di Sumber', 'Usulan Nama']);
+var IB_KOL_SEBAB = PJB_HEAD_MASTER.length;        // indeks kolom "Sebab"
 
 function pjbDaftarBelumMasuk() {
   var ui = SpreadsheetApp.getUi();
@@ -464,9 +485,12 @@ function pjbDaftarBelumMasuk() {
     var kurang = rumah.filter(function (r) { return !ada[String(r['ID Rumah'])]; });
     kurang.forEach(function (r) {
       var k = kaderMap[String(r['Kader ID'])] || {};
-      baris.push([periode, r['ID Rumah'], r['RW'], pjbTeks_(k['Nama']),
-                  r['Nama Pemilik'], r['Alamat'], pjbTeks_(r['RT']),
-                  'Belum ada entri untuk periode ini', '', '']);
+      baris.push(pjbBarisBelum_(periode, {
+        rw: r['RW'], kader: pjbTeks_(k['Nama']),
+        urut: r['ID Rumah'],                       // dipakai lagi saat impor balik
+        nama: r['Nama Pemilik'], alamat: r['Alamat'], rt: pjbTeks_(r['RT']),
+        sebab: 'Belum ada entri untuk periode ini'
+      }));
     });
     ringkas.push(pjbLabelPeriode_(periode) + ': ' + kurang.length + ' dari ' +
                  rumah.length + ' rumah belum ada entrinya');
@@ -475,13 +499,34 @@ function pjbDaftarBelumMasuk() {
   // Baris "tidak cocok" hasil impor tetap dipertahankan — isinya penjelasan
   // yang tidak bisa dihitung ulang dari database.
   var simpan = pjbBacaBelumMasuk_().filter(function (r) {
-    return String(r[7]).indexOf('Belum ada entri') !== 0;
+    return String(r[IB_KOL_SEBAB]).indexOf('Belum ada entri') !== 0;
   });
 
   pjbTulisBelumMasuk_(simpan.concat(baris));
   ui.alert('Selesai.\n\n' + ringkas.join('\n') +
     '\n\nDaftar lengkapnya ada di sheet "' + SH_BELUM + '".' +
     '\nSaring kolom Periode atau RW untuk membagi pekerjaannya.');
+}
+
+/** Satu baris berbentuk Master Data: identitas terisi, isian pemeriksaan kosong. */
+function pjbBarisBelum_(periode, o) {
+  var sp = periode.split('-');
+  var row = new Array(PJB_HEAD_BELUM.length);
+  for (var i = 0; i < row.length; i++) row[i] = '';
+  row[0] = PJB_KOTA;
+  row[1] = PJB_KELURAHAN;
+  row[2] = pjbTeks_(o.rw);
+  row[3] = pjbTeks_(o.kader);
+  row[4] = (PJB_BULAN[parseInt(sp[1], 10) - 1] || '').toUpperCase();
+  row[5] = parseInt(sp[0], 10);
+  row[6] = pjbTeks_(o.urut);
+  row[9] = pjbTeks_(o.nama);
+  row[10] = pjbTeks_(o.alamat);
+  row[11] = pjbTeks_(o.rt);
+  row[IB_KOL_SEBAB] = o.sebab;
+  row[IB_KOL_SEBAB + 1] = pjbTeks_(o.namaSumber);
+  row[IB_KOL_SEBAB + 2] = pjbTeks_(o.usul);
+  return row;
 }
 
 function pjbBacaBelumMasuk_() {
@@ -499,8 +544,8 @@ function pjbTulisBelumMasuk_(baris) {
   var last = sh.getLastRow();
 
   baris.sort(function (a, b) {
-    var x = String(a[0]) + '|' + pjbRwRapi_(a[2]) + '|' + pjbRapi_(a[4]);
-    var y = String(b[0]) + '|' + pjbRwRapi_(b[2]) + '|' + pjbRapi_(b[4]);
+    var x = String(a[5]) + String(a[4]) + '|' + pjbRwRapi_(a[2]) + '|' + pjbRapi_(a[9]);
+    var y = String(b[5]) + String(b[4]) + '|' + pjbRwRapi_(b[2]) + '|' + pjbRapi_(b[9]);
     return x < y ? -1 : (x > y ? 1 : 0);
   });
 
@@ -512,12 +557,101 @@ function pjbTulisBelumMasuk_(baris) {
 
 /** Dipanggil setelah impor: simpan baris sumber yang tidak bisa dicocokkan. */
 function pjbCatatDilewati_(periode, lewat) {
+  var bulan = pjbNamaBulanPeriode_(periode);
+  var tahun = parseInt(periode.split('-')[0], 10);
   var lain = pjbBacaBelumMasuk_().filter(function (r) {
     // baris "tidak cocok" periode ini diganti; selebihnya dipertahankan
-    return !(String(r[0]) === periode && String(r[7]).indexOf('Belum ada entri') !== 0);
+    var periodeSama = String(r[4]).toUpperCase() === bulan && pjbAngka_(r[5]) === tahun;
+    return !(periodeSama && String(r[IB_KOL_SEBAB]).indexOf('Belum ada entri') !== 0);
   });
   var baru = lewat.map(function (x) {
-    return [periode, '', x.rw, '', '', '', '', x.sebab, x.nama, x.usul || ''];
+    return pjbBarisBelum_(periode, { rw: x.rw, nama: x.nama, sebab: x.sebab,
+                                     namaSumber: x.nama, usul: x.usul });
   });
   pjbTulisBelumMasuk_(lain.concat(baru));
+}
+
+/**
+ * Impor balik dari sheet "Belum Masuk" setelah diisi tangan.
+ *
+ * Inilah sebabnya header sheet itu dibuat sama dengan Master Data: barisnya
+ * bisa dibaca pakai pembaca yang sama persis, tanpa pemetaan kolom kedua yang
+ * harus ikut dijaga.
+ *
+ * Hanya baris yang BENAR-BENAR DIISI yang diambil — selama kolom
+ * "Jumlah Container Diperiksa" masih kosong, baris itu dianggap belum
+ * dikerjakan dan dilewati tanpa bunyi.
+ */
+function pjbImporDariBelumMasuk() {
+  var ui = SpreadsheetApp.getUi();
+  var t = ui.prompt('Impor dari sheet "' + SH_BELUM + '"',
+    'Periode yang mau dimasukkan, ditulis seperti 2026-09:', ui.ButtonSet.OK_CANCEL);
+  if (t.getSelectedButton() !== ui.Button.OK) return;
+
+  var periode = pjbPeriodeTeks_(pjbTeks_(t.getResponseText()).trim());
+  if (!/^\d{4}-\d{2}$/.test(periode)) {
+    ui.alert('Periode harus ditulis seperti 2026-09. Tidak ada yang diimpor.');
+    return;
+  }
+
+  var sh = dbSS_().getSheetByName(SH_BELUM);
+  if (!sh || sh.getLastRow() < 2) {
+    ui.alert('Sheet "' + SH_BELUM + '" masih kosong.\n\n' +
+             'Jalankan dulu menu "Cek yang belum masuk".');
+    return;
+  }
+
+  var terisi = pjbSheetTerisiSaja_(sh);
+  var belumDiisi = 'Belum ada baris yang terisi di sheet "' + SH_BELUM + '".\n\n' +
+    'Isi dulu kolom "Jumlah Container Diperiksa" dan seterusnya, atau salin ' +
+    'barisnya dari Master Data bulan itu — kolomnya sudah sejajar, jadi bisa ' +
+    'ditempel apa adanya.';
+
+  if (terisi.getDataRange().getValues().length < 2) { ui.alert(belumDiisi); return; }
+
+  var hasil;
+  try {
+    hasil = pjbSiapkanDariSheet_(terisi, periode);
+  } catch (err) {
+    ui.alert('Gagal membaca sheet:\n\n' + (err && err.message ? err.message : err));
+    return;
+  }
+
+  if (!hasil.siap.length) {
+    ui.alert('Tidak ada baris ' + pjbLabelPeriode_(periode) + ' yang bisa dimasukkan.\n\n' +
+      'Baris yang terisi semuanya bertanda bulan lain atau tidak bisa dicocokkan.\n\n' +
+      pjbLaporanImpor_(hasil, periode));
+    return;
+  }
+
+  var ringkas = pjbLaporanImpor_(hasil, periode);
+  var ya = ui.alert('Tulis ke database?', ringkas +
+    '\n\nTekan YA untuk menulis ke sheet "' + dbEntriSheetName_(periode) + '".',
+    ui.ButtonSet.YES_NO);
+  if (ya !== ui.Button.YES) { ui.alert('Dibatalkan. Tidak ada yang ditulis.'); return; }
+
+  var n = pjbTulisImporBulan_(hasil.siap, periode);
+  dbLog_(pjbEmailAdmin_() || 'admin', 'impor dari Belum Masuk', periode + ': ' + n + ' entri');
+
+  ui.alert('Selesai.\n\n' + ringkas +
+    '\n\nDitulis ke "' + dbEntriSheetName_(periode) + '": ' + n + ' entri.' +
+    '\n\nJalankan "Cek yang belum masuk" lagi untuk memperbarui daftarnya, lalu ' +
+    '"Bangun Master Data" supaya dashboard ikut terbarui.');
+}
+
+/**
+ * Bungkus sheet "Belum Masuk" supaya hanya baris yang sudah diisi yang terlihat
+ * oleh pembaca. Tanpa ini, 1.200 baris kosong akan dilaporkan sebagai "tidak
+ * cocok" dan laporannya jadi tidak terbaca.
+ */
+function pjbSheetTerisiSaja_(sh) {
+  var vals = sh.getDataRange().getValues();
+  var kolomJml = PJB_HEAD_BELUM.indexOf('Jumlah Container Diperiksa');
+  var keluar = [vals[0]];
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][kolomJml] === null || vals[i][kolomJml] === undefined
+               ? '' : vals[i][kolomJml]).trim() === '') continue;
+    keluar.push(vals[i]);
+  }
+  return { getDataRange: function () { return { getValues: function () { return keluar; } }; } };
 }

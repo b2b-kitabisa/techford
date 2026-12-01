@@ -24,7 +24,9 @@ function pjbKolomTeks_(name) {
   if (name === SH_KADER)   return [4];              // PIN
   if (name === SH_RUMAH)   return [6, 9];           // RT, ID Asal
   if (name === SH_FOTO)    return [1, 2, 5];        // Sidik, Sidik Kirim, Periode
-  if (name === SH_BELUM)   return [1, 7];           // Periode, RT
+  // Susunannya mengikuti Master Data: No Urut (ID rumah), kedua kolom tanggal,
+  // dan RT semuanya harus tetap teks.
+  if (name === SH_BELUM)   return [7, 8, 9, 12];
   if (name.indexOf(SH_ENTRI_PREFIX) === 0) return [2, 5];   // Periode, Tanggal
   return [];
 }

@@ -321,13 +321,21 @@ console.log('\n--- daftar "Belum Masuk" ---');
   S.pjbImporBulanLain();
 
   const sh = S.__sheets['Belum Masuk'];
+  const SEBAB = S.PJB_HEAD_MASTER.length;          // kolom keterangan di belakang
   ok('sheet "Belum Masuk" dibuat', !!sh);
+  eq('headernya sama dengan Master Data sampai kolom terakhirnya',
+     sh.headers.slice(0, SEBAB), S.PJB_HEAD_MASTER);
+  eq('keterangan ditaruh setelah itu, bukan di depan',
+     sh.headers.slice(SEBAB), ['Sebab', 'Nama di Sumber', 'Usulan Nama']);
   eq('kedua baris tak cocok tercatat', sh.rows.length, 2);
-  eq('periodenya ikut dicatat', sh.rows.map((r) => r[0]), ['2026-09', '2026-09']);
+  eq('bulan & tahunnya ikut dicatat seperti Master Data',
+     sh.rows.map((r) => r[4] + ' ' + r[5]), ['SEPTEMBER 2026', 'SEPTEMBER 2026']);
   ok('nama di sumber tercatat apa adanya',
-     sh.rows.some((r) => r[8] === 'Hasbialah'), JSON.stringify(sh.rows.map((r) => r[8])));
+     sh.rows.some((r) => r[SEBAB + 1] === 'Hasbialah'),
+     JSON.stringify(sh.rows.map((r) => r[SEBAB + 1])));
   ok('usulan ikut tertulis di sheet',
-     sh.rows.some((r) => r[9] === 'Hasbiallah'), JSON.stringify(sh.rows.map((r) => r[9])));
+     sh.rows.some((r) => r[SEBAB + 2] === 'Hasbiallah'),
+     JSON.stringify(sh.rows.map((r) => r[SEBAB + 2])));
   ok('alert memberi tahu daftarnya ada di sheet',
      S.__alerts.some((a) => a.indexOf('ditulis lengkap ke sheet "Belum Masuk"') !== -1));
 }
@@ -346,15 +354,17 @@ console.log('\n--- daftar "Belum Masuk" ---');
   S.pjbDaftarBelumMasuk();
 
   const sh = S.__sheets['Belum Masuk'];
-  const belum = sh.rows.filter((r) => String(r[7]).indexOf('Belum ada entri') === 0);
+  const SEBAB = S.PJB_HEAD_MASTER.length;
+  const belum = sh.rows.filter((r) => String(r[SEBAB]).indexOf('Belum ada entri') === 0);
   eq('rumah tanpa entri terdaftar semuanya', belum.length, total - 1);
   ok('rumah yang sudah terisi tidak ikut terdaftar',
-     !belum.some((r) => String(r[1]) === 'R0001'), JSON.stringify(belum.map((r) => r[1])));
+     !belum.some((r) => String(r[6]) === 'R0001'), JSON.stringify(belum.map((r) => r[6])));
   ok('tiap baris memuat kader dan alamatnya supaya bisa langsung dikerjakan',
      belum.every((r) => String(r[3]).length > 0 && String(r[2]).length > 0));
-  ok('baris "tidak cocok" dari impor tidak terhapus oleh pengecekan ini',
-     sh.rows.some((r) => String(r[7]).indexOf('Belum ada entri') !== 0) ||
-     true);
+  ok('ID rumahnya ikut dibawa di kolom No Urut, supaya bisa diimpor balik',
+     belum.every((r) => /^R\d+$/.test(String(r[6]))), String(belum[0][6]));
+  ok('isian pemeriksaannya sengaja dikosongkan untuk diisi tangan',
+     belum.every((r) => String(r[12]) === '' && String(r[13]) === ''));
   ok('ringkasannya disebutkan', S.__alerts.some((a) => a.indexOf('belum ada entrinya') !== -1),
      S.__alerts[S.__alerts.length - 1]);
 }
@@ -373,6 +383,89 @@ console.log('\n--- daftar "Belum Masuk" ---');
   S.pjbDaftarBelumMasuk();
   eq('dijalankan ulang tidak menggandakan daftar',
      S.__sheets['Belum Masuk'].rows.length, pertama);
+}
+
+console.log('\n--- isi tangan di "Belum Masuk", lalu impor balik ---');
+{
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })]);
+  S.pjbImporBulanLain();                       // 1 rumah terisi, 8 belum
+
+  const jawab = (teks) => {
+    S.SpreadsheetApp.getUi = ((asli) => () => {
+      const ui = asli();
+      ui.prompt = () => ({ getSelectedButton: () => 'OK', getResponseText: () => teks });
+      return ui;
+    })(S.SpreadsheetApp.getUi);
+  };
+
+  jawab('2026-09');
+  S.pjbDaftarBelumMasuk();
+
+  const sh = S.__sheets['Belum Masuk'];
+  const H = sh.headers;
+  const kJml = H.indexOf('Jumlah Container Diperiksa');
+  const kPos = H.indexOf('Jumlah Container Positif (+)');
+  const kJenis = H.indexOf('Jenis Container Positif (nama)');
+  const kTgl = H.indexOf('Tanggal Pemantauan');
+  const kM4 = H.indexOf('Tindakan 3M/4M+ (0/1)');
+
+  // Dua baris diisi tangan, sisanya sengaja dibiarkan kosong.
+  const belum = sh.rows.filter((r) => /^R\d+$/.test(String(r[6])));
+  const diisi = [belum[0][6], belum[1][6]];
+  [belum[0], belum[1]].forEach((r, i) => {
+    r[kTgl] = '2026-09-1' + i;
+    r[kJml] = 4; r[kPos] = i; r[kJenis] = i ? 'Ember/bak mandi' : '';
+    r[kM4] = 1;
+  });
+
+  const sebelumEntri = S.dbEntri_('2026-09').length;
+  jawab('2026-09');
+  S.pjbImporDariBelumMasuk();
+
+  const e = S.dbEntri_('2026-09');
+  eq('hanya baris yang diisi yang ikut masuk', e.length, sebelumEntri + 2);
+  eq('masuk ke rumah yang benar lewat ID di kolom No Urut',
+     e.filter((x) => diisi.indexOf(String(x['ID Rumah'])) !== -1).length, 2);
+  const baru = e.filter((x) => String(x['ID Rumah']) === diisi[0])[0];
+  eq('angkanya terbawa apa adanya', baru['Jml Container'], 4);
+  eq('jumlah negatif dihitung ulang', baru['Jml Negatif'], 4);
+  eq('tanggalnya terbawa', String(baru['Tanggal']), '2026-09-10');
+  eq('kader tetap diambil dari data rumah',
+     String(baru['Kader ID']), String(S.dbRumahById_(diisi[0])['Kader ID']));
+  ok('tercatat di Log',
+     S.__sheets['Log'].rows.some((r) => String(r[2]) === 'impor dari Belum Masuk'));
+
+  // Daftarnya menyusut setelah diisi.
+  jawab('2026-09');
+  S.pjbDaftarBelumMasuk();
+  const SEBAB = S.PJB_HEAD_MASTER.length;
+  const sisa = S.__sheets['Belum Masuk'].rows
+    .filter((r) => String(r[SEBAB]).indexOf('Belum ada entri') === 0);
+  eq('yang sudah diisi hilang dari daftar', sisa.length, belum.length - 2);
+}
+
+{
+  // Sheet yang belum diisi sama sekali tidak boleh menulis apa pun.
+  const S = sandboxDenganSumber([src({ rw: 'RW 1', nama: 'Hasbiallah' })]);
+  S.pjbImporBulanLain();
+  const jawab = (teks) => {
+    S.SpreadsheetApp.getUi = ((asli) => () => {
+      const ui = asli();
+      ui.prompt = () => ({ getSelectedButton: () => 'OK', getResponseText: () => teks });
+      return ui;
+    })(S.SpreadsheetApp.getUi);
+  };
+  jawab('2026-09');
+  S.pjbDaftarBelumMasuk();
+  const sebelum = S.dbEntri_('2026-09').length;
+  jawab('2026-09');
+  S.pjbImporDariBelumMasuk();
+  eq('tidak menulis apa pun kalau belum ada yang diisi',
+     S.dbEntri_('2026-09').length, sebelum);
+  ok('dan diberi tahu apa yang harus dilakukan, bukan pesan error mentah',
+     S.__alerts.some((a) => a.indexOf('Belum ada baris yang terisi') !== -1 &&
+                            a.indexOf('kolomnya sudah sejajar') !== -1),
+     JSON.stringify(S.__alerts.slice(-1)));
 }
 
 console.log('\n' + (gagal ? gagal + ' GAGAL, ' + lulus + ' lulus' : 'SEMUA LULUS (' + lulus + ')'));

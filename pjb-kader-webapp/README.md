@@ -418,12 +418,13 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
-- `uji/uji-impor-bulan.js` — 57 uji impor bulan lain: pencocokan bertingkat,
+- `uji/uji-impor-bulan.js` — 70 uji impor bulan lain: pencocokan bertingkat,
   rumah tak dikenal yang harus dilewati (bukan dibuat), baris bertanda bulan
   lain, rumah kembar dalam satu file, pembatalan, sumber tanpa kolom `ID`,
   usulan nama untuk salah ketik, penulisan borongan (bukan baris demi baris),
-  impor ulang yang memperbarui tanpa menggandakan, daftar `Belum Masuk`, dan
-  sheet lain yang tidak boleh berubah.
+  impor ulang yang memperbarui tanpa menggandakan, daftar `Belum Masuk`,
+  perjalanan bolak-balik isi-tangan lalu impor kembali, dan sheet lain yang
+  tidak boleh berubah.
 - `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
@@ -442,6 +443,7 @@ node uji/uji-ubah-nama.js
 | `Perbaiki periode & sheet entri` | ✅ | Pada database yang sudah sehat: isinya tidak berubah, hanya urutan baris `Periode` yang dirapikan |
 | `Impor bulan lain` | ✅ | Hanya menulis sheet `Entri <periode>` baru + satu baris `Periode`; melapor dulu sebelum menulis |
 | `Cek yang belum masuk` | ✅ | Hanya membaca; menulis sheet `Belum Masuk` saja |
+| `Impor dari sheet "Belum Masuk"` | ✅ | Hanya menulis sheet `Entri <periode>`; melapor dulu sebelum menulis |
 | `⚠ Hapus data percobaan` | ❌ **MERUSAK** | Memang tugasnya menghapus |
 
 Dua yang merusak itu bukan dugaan — `uji-aman.js` membuktikannya: setelah
@@ -529,8 +531,35 @@ menu **🦟 PJB Cipondoh → Cek yang belum masuk**; periodenya boleh dikosongka
 untuk memeriksa semua bulan sekaligus. Keduanya ditulis sekali jalan dan
 dijalankan ulang tidak menggandakan daftarnya.
 
-Sheet ini tinggal disaring per `Periode` atau per `RW` untuk membagi pekerjaan
-pengisian manual.
+Sheet ini tinggal disaring per `RW` atau per `Bulan` untuk membagi pekerjaan.
+
+### Susunannya sama dengan Master Data — dan itu disengaja
+
+Kolom **A sampai AD** sheet `Belum Masuk` persis sama dengan `Master Data`
+(kolom A–AA bahkan sejajar dengan tab `Master Data` di spreadsheet sumber), dan
+ketiga kolom keterangan ditaruh **paling belakang** supaya kesejajaran itu tidak
+rusak. Jadi satu baris bisa disalin-tempel dari file bulan itu apa adanya, tanpa
+menggeser kolom.
+
+Baris "belum ada entri" sudah terisi identitasnya — kota, kelurahan, RW, nama
+kader, bulan, tahun, nama pemilik, alamat, RT — dan kolom **No Urut** diisi
+**ID rumahnya** (`R0123`). Isian pemeriksaannya sengaja dikosongkan: itu yang
+Anda isi.
+
+### Memasukkan kembali yang sudah diisi
+
+Menu **🦟 PJB Cipondoh → Impor dari sheet "Belum Masuk"**. Dibaca dengan
+pembaca yang sama persis seperti impor dari spreadsheet bulan — itulah gunanya
+header disamakan, jadi tidak ada pemetaan kolom kedua yang harus ikut dijaga.
+
+- Hanya baris yang **benar-benar diisi** yang diambil; selama kolom
+  `Jumlah Container Diperiksa` masih kosong, barisnya dilewati tanpa bunyi.
+- Pencocokannya mendahulukan **ID rumah di kolom No Urut**, jadi nama boleh
+  ditulis ulang seperti apa pun tanpa membuat barisnya tersesat.
+- Laporan ditampilkan dulu, menulis baru setelah dikonfirmasi.
+
+Setelah itu jalankan **Cek yang belum masuk** lagi untuk memperbarui daftarnya,
+lalu **Bangun Master Data** supaya dashboard ikut terbarui.
 
 ### Kenapa ditulis sekali jalan
 

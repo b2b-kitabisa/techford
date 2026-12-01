@@ -18,6 +18,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Impor bulan lain (September/Oktober)', 'pjbImporBulanLain')
     .addItem('Cek yang belum masuk', 'pjbDaftarBelumMasuk')
+    .addItem('Impor dari sheet "Belum Masuk"', 'pjbImporDariBelumMasuk')
     .addItem('Ubah nama kader', 'pjbUbahNamaKader')
     .addItem('Perbaiki periode & sheet entri', 'pjbPerbaikiPeriode')
     .addItem('⚠ Hapus data percobaan', 'pjbHapusDataPercobaan')
