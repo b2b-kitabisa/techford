@@ -60,6 +60,7 @@ function buatSheet(nama, headers) {
           return out;
         },
         setValues(v) {
+          if (r > 1) diri.__tulis = (diri.__tulis || 0) + 1;   // dihitung untuk uji borongan
           v.forEach((row, i) => {
             const idx = r + i;
             if (idx === 1) { diri.headers = row.slice(); return; }

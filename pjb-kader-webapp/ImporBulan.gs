@@ -87,12 +87,15 @@ function pjbImporBulanLain() {
 
   var n = pjbTulisImporBulan_(hasil.siap, periode);
   dbLog_(pjbEmailAdmin_() || 'admin', 'impor bulan', periode + ': ' + n + ' entri dari ' + idSumber);
-  var baris = pjbBangunMasterData();
 
+  // Master Data sengaja TIDAK dibangun di sini. Menumpuk dua pekerjaan berat
+  // dalam satu eksekusi adalah yang membuat impor pertama kehabisan waktu;
+  // pemicu terjadwal sudah membangunnya tiap 15 menit.
   ui.alert('Selesai.\n\n' + ringkas +
     '\n\nDitulis ke "' + dbEntriSheetName_(periode) + '": ' + n + ' entri.' +
     '\nPeriode ' + pjbLabelPeriode_(periode) + ' ditandai TERKUNCI (kader tidak bisa mengubahnya).' +
-    '\nMaster Data dibangun ulang: ' + baris + ' baris.');
+    '\n\nMaster Data belum dibangun ulang. Pemicu terjadwal akan melakukannya ' +
+    'dalam 15 menit, atau jalankan menu "Bangun Master Data" kalau ingin sekarang.');
 }
 
 /** Terima tautan penuh maupun ID polos. */
@@ -306,19 +309,58 @@ function pjbNamaBulanPeriode_(periode) {
   return (PJB_BULAN[n - 1] || '').toUpperCase();
 }
 
-/** Penulisan sungguhan: hanya sheet Entri periode itu + satu baris Periode. */
+/**
+ * Penulisan sungguhan: hanya sheet Entri periode itu + satu baris Periode.
+ *
+ * Ditulis SEKALI JALAN, bukan baris demi baris. Versi pertama memakai
+ * dbUpsert_ per baris — tiap baris mengambil kunci, membaca ulang kolom ID,
+ * menulis satu baris, lalu menaikkan versi cache. Untuk 1.250 baris itu
+ * ribuan panggilan ke layanan Spreadsheet, dan hasilnya selalu
+ * "Service Spreadsheets timed out". Di sini seluruh isi sheet disusun di
+ * memori dulu, lalu ditulis dalam satu setValues.
+ */
 function pjbTulisImporBulan_(baris, periode) {
-  // Periode sejarah: dikunci supaya kader tidak bisa mengubah data bulan lalu.
-  pjbPastikanPeriode_(periode);
-  pjbSetStatusPeriode_(periode, 'kunci');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Sistem sedang sibuk. Coba lagi sebentar.');
+  try {
+    // Periode sejarah: dikunci supaya kader tidak bisa mengubah data bulan lalu.
+    pjbPastikanPeriode_(periode);
+    pjbSetStatusPeriode_(periode, 'kunci');
 
-  var sheetNama = dbEntriSheetName_(periode);
-  var n = 0;
-  baris.forEach(function (row) {
-    dbUpsert_(sheetNama, PJB_HEAD_ENTRI, 'entri_' + periode, row[0], row);
-    n++;
-  });
-  return n;
+    var sh = dbSheet_(dbEntriSheetName_(periode), PJB_HEAD_ENTRI);
+    var lebar = PJB_HEAD_ENTRI.length;
+    var last = sh.getLastRow();
+
+    // Baris yang sudah ada dipertahankan: impor ulang MEMPERBARUI entri yang
+    // sama (kunci: ID Rumah + periode), bukan menambah kembarannya.
+    var isi = [];
+    var posisi = {};
+    if (last > 1) {
+      sh.getRange(2, 1, last - 1, lebar).getValues().forEach(function (r) {
+        var id = String(r[0] || '').trim();
+        if (!id) return;
+        posisi[id] = isi.length;
+        isi.push(r);
+      });
+    }
+
+    baris.forEach(function (row) {
+      var id = String(row[0]);
+      if (posisi[id] === undefined) { posisi[id] = isi.length; isi.push(row); }
+      else isi[posisi[id]] = row;
+    });
+
+    if (isi.length) {
+      sh.getRange(2, 1, isi.length, lebar).setValues(isi);
+      if (last - 1 > isi.length) {
+        sh.getRange(isi.length + 2, 1, last - 1 - isi.length, lebar).clearContent();
+      }
+    }
+    dbNaikkanVersi_('entri_' + periode);
+    return baris.length;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** Ubah status satu periode tanpa menyentuh baris lain. */

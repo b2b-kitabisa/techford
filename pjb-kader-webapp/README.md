@@ -418,10 +418,12 @@ node uji/uji-ubah-nama.js
 - `uji/uji-ubah-nama.js` — 19 uji penggantian nama kader: pembatalan cache,
   pembangunan ulang `Master Data`, penolakan nama kembar dan nama kosong, serta
   data yang harus tetap utuh.
-- `uji/uji-impor-bulan.js` — 38 uji impor bulan lain: pencocokan bertingkat,
+- `uji/uji-impor-bulan.js` — 45 uji impor bulan lain: pencocokan bertingkat,
   rumah tak dikenal yang harus dilewati (bukan dibuat), baris bertanda bulan
   lain, rumah kembar dalam satu file, pembatalan, sumber tanpa kolom `ID`,
-  usulan nama untuk salah ketik, dan sheet lain yang tidak boleh berubah.
+  usulan nama untuk salah ketik, penulisan borongan (bukan baris demi baris),
+  impor ulang yang memperbarui tanpa menggandakan, dan sheet lain yang tidak
+  boleh berubah.
 - `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
@@ -503,7 +505,27 @@ tidak boleh mengubahnya dari HP.
 Yang ditulis hanya sheet `Entri <periode>` dan satu baris di `Periode`. Sheet
 `Rumah`, `Kader`, `FotoIndex`, dan entri bulan lain tidak disentuh — ada
 ujinya. Dijalankan dua kali pun tidak menggandakan, karena kuncinya tetap
-`ID Rumah + periode`.
+`ID Rumah + periode`: baris yang sama diperbarui, baris lama yang tidak ada di
+sumber baru tetap tinggal.
+
+### Kenapa ditulis sekali jalan
+
+Versi pertama menulis baris demi baris lewat `dbUpsert_`. Tiap baris mengambil
+kunci, membaca ulang kolom ID, menulis satu baris, lalu menaikkan versi cache —
+untuk 1.250 baris itu ribuan panggilan ke layanan Spreadsheet, dan hasilnya
+selalu:
+
+```
+Exception: Service Spreadsheets timed out while accessing document with id …
+```
+
+Sekarang seluruh isi sheet disusun di memori dulu lalu ditulis dalam **satu**
+`setValues`. Ada ujinya: 9 baris masuk dengan **1 kali** penulisan, bukan 9.
+
+Karena alasan yang sama, impor **tidak lagi membangun `Master Data`** sendiri.
+Menumpuk dua pekerjaan berat dalam satu eksekusi persis yang membuat impor
+pertama kehabisan waktu. Pemicu terjadwal membangunnya tiap 15 menit, atau
+jalankan menu **Bangun Master Data** kalau ingin segera.
 
 > **Foto bulan impor:** di file sumber, kolom foto berisi tautan ke **sel
 > spreadsheet asalnya**, bukan berkas Drive. Jadi tautannya disimpan apa adanya

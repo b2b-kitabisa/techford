@@ -42,6 +42,14 @@ function src(o) {
   return r;
 }
 
+const S_NAMA = [
+  { rw: 'RW 1', nama: 'Hasbiallah' }, { rw: 'RW 1', nama: 'muhayar' },
+  { rw: 'RW 1', nama: 'cecep' }, { rw: 'RW 1', nama: 'ali idrus' },
+  { rw: 'RW 1', nama: 'wardah' }, { rw: 'RW 1', nama: 'Hayati' },
+  { rw: 'RW 1', nama: 'Asih Sekar Arum' }, { rw: 'RW 10', nama: 'Toharudin' },
+  { rw: 'RW 13', nama: 'Satria' },
+];
+
 function sandboxDenganSumber(rows, opts = {}) {
   const S = sandboxTerisi('admin@kitabisa.com', Object.assign({
     jawabPrompt: ['2026-09', 'https://docs.google.com/spreadsheets/d/SRC_SEPT_0000000000000000000000/edit'],
@@ -92,9 +100,14 @@ console.log('--- impor September dengan Agustus sebagai acuan ---');
   ok('September terkunci untuk kader', S.pjbPeriodeTerkunci_('2026-09'));
   ok('tercatat di Log', S.__sheets['Log'].rows.some((r) => String(r[2]) === 'impor bulan'));
 
+  // Master Data sengaja dibangun terpisah supaya satu eksekusi tidak
+  // menumpuk dua pekerjaan berat. Hasilnya tetap harus benar saat dibangun.
+  S.pjbBangunMasterData();
   const master = S.__sheets['Master Data'].rows;
   eq('masuk ke Master Data dengan bulan yang benar',
      master.filter((r) => r[4] === 'SEPTEMBER').length, 3);
+  ok('impor tidak membangun Master Data sendiri',
+     S.__alerts.some((a) => a.indexOf('Master Data belum dibangun ulang') !== -1));
 }
 
 console.log('\n--- rumah yang tidak ada di Agustus: DILEWATI, bukan dibuat ---');
@@ -188,6 +201,57 @@ console.log('\n--- penjagaan lain ---');
   ok('sumber tanpa tab Master Data diberi arahan yang jelas',
      S.__alerts.some((a) => a.indexOf('Jalankan dulu menu Build Master Data') !== -1),
      S.__alerts[S.__alerts.length - 1]);
+}
+
+console.log('\n--- penulisan borongan, bukan baris demi baris ---');
+{
+  // Versi pertama memanggil dbUpsert_ per baris dan selalu kehabisan waktu
+  // pada 1.250 baris. Yang dihitung di sini: berapa kali sheet entri
+  // benar-benar ditulis.
+  const banyak = [];
+  for (let i = 1; i <= 9; i++) {
+    const r = S_NAMA[i - 1];
+    if (r) banyak.push(src({ rw: r.rw, nama: r.nama }));
+  }
+  const S = sandboxDenganSumber(banyak);
+  const sh = () => S.__sheets['Entri 2026-09'];
+  S.pjbImporBulanLain();
+
+  eq('semua baris masuk', S.dbEntri_('2026-09').length, banyak.length);
+  ok('sheet entri ditulis dalam sekali setValues, bukan sekali per baris',
+     sh().__tulis <= 2, sh().__tulis + ' kali penulisan untuk ' + banyak.length + ' baris');
+}
+
+{
+  // Impor ulang harus MEMPERBARUI, bukan menambah kembaran.
+  const S = sandboxDenganSumber([
+    src({ rw: 'RW 1', nama: 'Hasbiallah', dip: 2 }),
+    src({ rw: 'RW 1', nama: 'muhayar', dip: 2 }),
+  ]);
+  S.pjbImporBulanLain();
+  eq('putaran pertama', S.dbEntri_('2026-09').length, 2);
+
+  // sumber yang sama dengan angka berbeda, dijalankan lagi di sandbox yang sama
+  S.__ulang = [
+    src({ rw: 'RW 1', nama: 'Hasbiallah', dip: 7 }),
+    src({ rw: 'RW 1', nama: 'cecep', dip: 3 }),
+  ];
+  S.SpreadsheetApp.openById = () => ({ getSheetByName: () => ({
+    getDataRange: () => ({ getValues: () => [HEAD].concat(S.__ulang) }) }) });
+  S.__opts2 = true;
+  S.SpreadsheetApp.getUi = ((asli) => () => {
+    const ui = asli();
+    const jawab = ['2026-09', 'https://docs.google.com/spreadsheets/d/SRC_SEPT_0000000000000000000000/edit'];
+    ui.prompt = () => ({ getSelectedButton: () => 'OK', getResponseText: () => jawab.shift() || '' });
+    return ui;
+  })(S.SpreadsheetApp.getUi);
+  S.pjbImporBulanLain();
+
+  eq('impor ulang memperbarui, tidak menggandakan', S.dbEntri_('2026-09').length, 3);
+  eq('nilai yang lama tertimpa nilai baru',
+     S.dbEntri_('2026-09').filter((e) => e['ID Rumah'] === 'R0001')[0]['Jml Container'], 7);
+  eq('entri lama yang tidak ada di sumber baru tetap ada',
+     S.dbEntri_('2026-09').filter((e) => e['ID Rumah'] === 'R0002').length, 1);
 }
 
 console.log('\n--- sumber tanpa kolom "ID" (pembangun Master Data versi baru) ---');
