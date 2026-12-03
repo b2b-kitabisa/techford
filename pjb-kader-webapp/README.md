@@ -306,6 +306,23 @@ menghapus EXIF.
 - **Foto bermasalah** — entri tanpa foto, foto tanpa EXIF, foto di luar periode.
 - **Periode** — kunci/buka kunci, buka periode berikutnya, bangun ulang `Master Data`.
 
+### Membuka bulan baru untuk kader
+
+Halaman admin → tab **Periode** → **+ Buka periode berikutnya**. Bulannya
+dihitung sendiri dari periode terakhir yang ada (mis. `2026-11` → `2026-12`),
+jadi tidak ada yang perlu diketik dan tidak bisa salah ketik.
+
+Yang terjadi: satu baris ditambahkan ke sheet `Periode` berstatus `otomatis`,
+dan sheet `Entri <periode>` dibuat kosong. Tidak ada sheet lain yang disentuh —
+ada ujinya, termasuk bahwa isian kader bulan berjalan tidak ikut berubah.
+Ditekan dua kali pun tidak membuat baris kembar.
+
+Begitu dibuka, bulan itu langsung jadi bulan yang terpilih lebih dulu saat
+kader membuka aplikasinya. Bulan sebelumnya **tidak** ikut terkunci: aturan
+umurnya tetap berlaku, yaitu terkunci sendiri pada tanggal 1 dua bulan setelah
+periode itu. Jadi membuka Desember pada awal Desember tidak memutus kader yang
+masih merapikan November.
+
 ---
 
 ## Menghapus data percobaan sebelum diserahkan ke kader
@@ -425,7 +442,7 @@ node uji/uji-ubah-nama.js
   impor ulang yang memperbarui tanpa menggandakan, daftar `Belum Masuk`,
   perjalanan bolak-balik isi-tangan lalu impor kembali, perapian tanggal
   mentah, dan sheet lain yang tidak boleh berubah.
-- `uji/uji-aman.js` — 33 uji keamanan data. Database diisi lebih dulu seperti
+- `uji/uji-aman.js` — 51 uji keamanan data. Database diisi lebih dulu seperti
   keadaan sungguhan (entri + foto + rumah tambahan), lalu seluruh isi sheet
   dipotret sebelum dan sesudah tiap menu pemeliharaan dijalankan. Yang diuji
   bukan "fungsinya jalan", melainkan sebaliknya: **tidak ada yang berubah**.

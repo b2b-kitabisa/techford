@@ -14,6 +14,12 @@ function ok(label, cond, info) {
   cond ? lulus++ : gagal++;
 }
 
+function eq(label, dapat, harap) {
+  ok(label, JSON.stringify(dapat) === JSON.stringify(harap),
+     JSON.stringify(dapat) + (JSON.stringify(dapat) === JSON.stringify(harap)
+       ? '' : ' (harap ' + JSON.stringify(harap) + ')'));
+}
+
 /** Potret seluruh isi sheet, apa adanya. */
 function potret(S, nama) {
   const sh = S.__sheets[nama];
@@ -124,6 +130,47 @@ console.log('\n--- "Ubah nama kader" tidak menyentuh isian kader ---');
   });
   ok('entri kader tetap sejumlah semula', S.dbEntri_('2026-11').length === entriSebelum,
      entriSebelum + ' entri');
+}
+
+console.log('\n--- membuka periode baru (Desember) ---');
+{
+  const S = databaseTerisi();
+  S.pjbPeriodeSekarang_ = () => '2026-12';        // hari ini Desember
+  const sebelum = potretSemua(S);
+  const entriNov = S.dbEntri_('2026-11').length;
+
+  const res = S.apiAdminBukaPeriodeBaru('2026-12');
+  eq('periode dibuka', res.ok, true);
+
+  ok('2026-12 masuk daftar periode',
+     S.dbPeriode_().some((p) => S.pjbPeriodeTeks_(p['Periode']) === '2026-12'));
+  ok('sheet "Entri 2026-12" ikut dibuat', !!S.__sheets['Entri 2026-12']);
+  eq('dan masih kosong', S.dbEntri_('2026-12').length, 0);
+
+  // Inti permintaannya: kader harus BISA mengisi Desember.
+  eq('Desember terbuka untuk kader', S.pjbPeriodeTerkunci_('2026-12'), false);
+  eq('Desember jadi bulan yang terbuka lebih dulu saat aplikasi dibuka',
+     S.pjbPeriodeDefault_(), '2026-12');
+
+  // November belum boleh ikut terkunci: kader masih punya waktu sampai 1 Januari.
+  eq('November masih bisa diperbaiki', S.pjbPeriodeTerkunci_('2026-11'), false);
+  eq('Agustus tetap terkunci', S.pjbPeriodeTerkunci_('2026-08'), true);
+
+  bandingkan('buka periode', sebelum, potretSemua(S));
+  eq('isian kader November tidak tersentuh', S.dbEntri_('2026-11').length, entriNov);
+
+  // Ditekan dua kali tidak membuat baris kembar.
+  S.apiAdminBukaPeriodeBaru('2026-12');
+  eq('dibuka dua kali tetap satu baris',
+     S.dbPeriode_().filter((p) => S.pjbPeriodeTeks_(p['Periode']) === '2026-12').length, 1);
+
+  // Kader langsung melihatnya, tanpa menunggu cache 6 jam kedaluwarsa.
+  const k = S.dbKader_().filter((x) => x.Nama === 'Yanti Yulianti')[0];
+  const beranda = S.apiBeranda(k.ID, String(k.PIN), '2026-12');
+  eq('beranda kader terbuka di Desember', beranda.periode, '2026-12');
+  eq('dan tidak dalam keadaan terkunci', beranda.terkunci, false);
+  eq('daftar rumahnya tetap lengkap', beranda.rumah.length,
+     S.dbRumah_().filter((r) => String(r['Kader ID']) === String(k.ID)).length);
 }
 
 console.log('\n--- menu Impor: dibuktikan memang berbahaya ---');
